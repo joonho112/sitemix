@@ -348,7 +348,7 @@ test_that("dedicated public leaves preserve exact expected actual and fix metada
   }
 })
 
-test_that("inactive argument enforcement is locked by Step 4.3", {
+test_that("inactive argument enforcement is locked", {
   ctx <- validation_contract_context()
   err <- validation_contract_capture("estimate_sampling_relation_leaf", ctx)
 

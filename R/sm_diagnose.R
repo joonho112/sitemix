@@ -9,101 +9,140 @@
   mixed_vcov_scale = "sitemix_warning_mixed_vcov_scale_relation"
 )
 
-#' Diagnose uncertainty in a sitemix_estimates tibble
+#' Check site estimates, standard errors, and covariance matrices
 #'
 #' @encoding UTF-8
 #'
 #' @description
-#' `sm_diagnose()` checks estimates, standard errors, and covariance
-#' matrices in a \code{sitemix_estimates} tibble. Use \code{level} to
-#' return a summary of the object (\code{"summary"}), diagnostics for
-#' each row (\code{"row"}), or checks on the covariance matrices
-#' (\code{"vcov"}).
+#' `sm_diagnose()` summarizes how many students contributed to each
+#' estimate and checks the reported uncertainty. Start with the summary.
+#' To find the estimates behind a count in the summary, request
+#' `level = "row"`. For a joint analysis, check the scale of each
+#' covariance matrix with `level = "vcov"`.
 #'
 #' @details
-#' The result is a tibble whose rows and class depend on \code{level}:
+#' \strong{Which estimates need a closer look?} In the example below,
+#' 4 of the 50 sites had fewer than 10 students in 2024. Those 4 are
+#' among the 33 sites with fewer than 30 students. The two counts
+#' overlap because `flag_small_n` compares `n` with `min_n` and
+#' `flag_below_accountability` compares it with `accountability_n`.
+#' Both comparisons are strict. Both flags leave the estimates in place.
 #'
+#' An observed proportion of 0 or 1 sets `flag_zero_cell` to `TRUE`.
+#' When a publisher withholds a count, `flag_suppressed` is `TRUE` and
+#' `flag_zero_cell` is `NA`. Use [sm_suppression_report()] to examine
+#' the original published rows. Its three tiers are mutually exclusive.
+#'
+#' \strong{Which students contributed?} For estimates from student
+#' records, compare `n_original_input` with `n_original_complete` in
+#' the summary. A site-year with no complete records contributes to
+#' `n_original_dropped_groups` but has no estimate. To find it, look
+#' for `dropped` in `attr(result, "student_counts")`. This table gives
+#' `n_input` and `n_complete` for each original site-year at all three
+#' levels. After subsetting, `in_current` identifies the site-years
+#' still represented. The summary counts their complete students once
+#' in `n_current_complete`, even with several indicators.
+#'
+#' \strong{When can a standard error be zero?} Suppose all 10 students
+#' in a finite population of 10 are observed. Under simple random
+#' sampling without replacement (`"SRSWOR"`), there is no sampling
+#' uncertainty about that population's proportion. If `n` equals
+#' `population_size` and both `se_raw` and `se` are zero under this design,
+#' `scalar_se_positive` is `FALSE` but `zero_uncertainty_census` is
+#' `TRUE` for the row. The summary counts these cases in
+#' `n_zero_uncertainty_census`. An unexplained nonpositive SE is an error.
+#'
+#' \strong{Reading the result.} At each level, `diag_notes` lists
+#' findings separated by semicolons. The most serious finding determines
+#' `diag_severity`, in the following order.
 #' \describe{
-#'   \item{\code{level = "summary"}}{Returns a
-#'     \code{sitemix_diagnostics_summary} tibble: one row
-#'     summarizing denominators, reporting thresholds, standard errors,
-#'     and covariance matrices. Use this level for an initial check.}
-#'   \item{\code{level = "row"}}{Returns a
-#'     \code{sitemix_diagnostics_row} tibble: one row per
-#'     site-year-indicator, with the flags described below and a
-#'     severity level. Use it to find rows that need closer inspection.}
-#'   \item{\code{level = "vcov"}}{Returns a
-#'     \code{sitemix_diagnostics_vcov} tibble: one row per
-#'     site-year covariance matrix stored in the \code{V} list-column.
-#'     It reports the smallest
-#'     eigenvalue, the estimate and covariance scales, and whether the
-#'     matrix still matches any smoothed standard errors. This level is
-#'     useful when \code{x} was produced with \code{vjt = TRUE}.}
+#'   \item{\code{"error"}}{Check for invalid estimates, standard errors
+#'     or matrices, mixed scales for one indicator, inconsistent smoothing
+#'     settings, or a matrix left unchanged when smoothing replaced
+#'     standard errors on the same scale.}
+#'   \item{\code{"warning"}}{Check for suppressed estimates, sensitivity
+#'     calculations, a lack of identified estimates, or differences
+#'     between the scales of the estimates, smoothing, and matrices.}
+#'   \item{\code{"note"}}{Examples include small denominators, observed
+#'     proportions of 0 or 1, and zero sampling uncertainty in a census.}
+#'   \item{\code{"ok"}}{None of the checks at this level raised a concern.
+#'     The choice of a subsequent model still depends on the study design.}
 #' }
 #'
-#' Row diagnostics include these flags:
-#' \itemize{
-#'   \item \code{flag_small_n} and \code{flag_below_accountability}.
-#'   \item \code{flag_zero_cell} and \code{flag_suppressed}.
-#' }
+#' The function first checks `x` and can stop if its recorded design is
+#' inconsistent. For an older object, say `old_fit`, run
+#' `result <- sm_diagnose(old_fit, verbose = FALSE)`. If
+#' `attr(result, "design_status")` is `"unverified"`, the design cannot
+#' be verified and `student_counts` is omitted. Re-estimate from the
+#' original data before smoothing or analyzing dependence.
 #'
-#' Summary diagnostics check whether scalar uncertainty is finite,
-#' standard errors are positive, scales agree within each indicator,
-#' and covariance matrices are valid and on compatible scales. These
-#' checks describe the results; they do not establish that a particular
-#' subsequent model is appropriate.
+#' @param x A `sitemix_estimates` tibble produced by [sm_estimate()] or
+#'   one of its wrappers.
+#' @param level One of `"summary"` (default), `"row"`, or `"vcov"`.
+#'   The last requires a `V` column. Request it with `vjt = TRUE`
+#'   when estimating the proportions.
+#' @param verbose If `TRUE` (default), print a short summary in addition
+#'   to returning the requested tibble. Use `FALSE` for the tibble alone.
 #'
-#' The severity is \code{"error"}, \code{"warning"}, \code{"note"},
-#' or \code{"ok"}, in that order of priority. \code{"error"} indicates
-#' invalid scalar uncertainty, mixed scales within an indicator,
-#' inconsistent smoothing information, or a covariance matrix that no
-#' longer matches standard errors on the same scale.
-#' \code{"warning"} records unavailable suppression rows, non-identified
-#' variance sensitivity, or an explicit estimate/covariance scale mismatch.
-#' \code{"note"} records descriptive facts such as small denominators,
-#' boundary cells, and accountability thresholds. \code{"ok"} means none of
-#' these conditions applies.
-#' A diagnostic reports these facts after ordinary object validation; it does
-#' not replace \code{validate.sitemix_estimates()}.
-#'
-#' The summary includes:
+#' @return A tibble. The class and the meaning of a row depend on `level`.
 #' \describe{
-#'   \item{Scalar uncertainty}{\code{scalar_uncertainty_finite},
-#'     \code{scalar_se_positive}, and
-#'     \code{indicator_scale_consistent}. An exact zero-uncertainty SRSWOR
-#'     census is reported separately and is a note, not an error.}
-#'   \item{Covariance}{\code{v_present}, \code{v_valid}, and
-#'     \code{estimate_vcov_scale_compatible}.}
-#'   \item{Suppression}{Counts for identified, suppressed-missing, and
-#'     sensitivity rows, whether numeric sensitivity variances are available,
-#'     and whether that analysis was acknowledged.}
-#'   \item{Smoothing}{\code{smoothing_present}, consistency of the stored settings,
-#'     \code{smoothing_v_relation}, and \code{v_stale}.}
-#'   \item{Classification}{\code{diag_severity} and semicolon-delimited
-#'     \code{diag_notes}.}
+#'   \item{\code{"summary"}}{One row of class `sitemix_diagnostics_summary`.
+#'     Compare `n_cells` (estimates, including suppressed rows) with
+#'     `n_groups` (site-years). Each observed `var_method` adds an integer
+#'     column named \verb{n_var_method_<label>}. The columns
+#'     `scalar_uncertainty_finite` and `scalar_se_positive` check the
+#'     identified estimates and SEs. `indicator_scale_consistent` checks
+#'     for a common scale within each indicator.}
+#'   \item{\code{"row"}}{One row per input estimate, of class
+#'     `sitemix_diagnostics_row`. The original columns are retained.
+#'     `diag_warnings` and `diag_errors` are lists of diagnostic codes.
+#'     A code in these columns does not itself issue an R warning or
+#'     stop the call.}
+#'   \item{\code{"vcov"}}{One row per site-year matrix, of class
+#'     `sitemix_diagnostics_vcov`. Compare `estimate_scale` and
+#'     `vcov_scale`. A valid matrix on the probability scale can accompany
+#'     transformed estimates. `psd_ok` compares the smallest eigenvalue
+#'     (`min_eigenvalue`) with `-psd_tol`. The checks also cover repeated
+#'     copies of a matrix and, where applicable, zero row sums.}
 #' }
-#' The field describing the role of suppressed-row sensitivity results is
-#' \code{suppression_sensitivity_role}.
 #'
-#' @param x A \code{sitemix_estimates} tibble produced by
-#'   [sm_estimate()] or one of its wrappers.
-#' @param level A single string choosing the result: one of
-#'   \code{"summary"} (default), \code{"row"}, or \code{"vcov"}. See
-#'   \emph{Details} for the rows and class returned at each level.
-#' @param verbose A single logical value. If \code{TRUE} (default),
-#'   print a short summary as well as returning the tibble.
+#' In the summary, `min_n`, `median_n` and `max_n` describe observed
+#' denominators. The counts `n_flag_small_n` and
+#' `n_flag_below_accountability` include comparisons using an upper
+#' bound on a hidden denominator. A bound of 10 leaves `flag_small_n`
+#' false at the default threshold even if fewer than 10 students
+#' contributed. On a sensitivity row, `sensitivity_n` is missing when
+#' only a bound is known.
 #'
-#' @return A tibble with the class and row unit described in \emph{Details}.
-#'   Summary output has one row and includes one integer
-#'   \code{n_var_method_<label>} column for each observed \code{var_method}.
-#'   The method-count columns therefore depend on the input object.
-#'   Row output has one row per estimate; vcov output has one row per
-#'   site-year covariance matrix.
+#' The summary separates `n_identified`, `n_suppressed_missing` and
+#' `n_suppression_sensitivity`. The last two count rows whose estimates
+#' and SEs remain missing. When present, `estimate_status` labels the
+#' three groups `"identified"`, `"suppressed_missing"`, and
+#' `"suppression_sensitivity"`. `suppression_sensitivity_role` describes
+#' the hypothetical variance calculation.
+#'
+#' `sensitivity_numeric_variance_available` tells you whether the
+#' available counts allow a numerical variance. Check
+#' `sensitivity_acknowledged` to see whether the analyst acknowledged
+#' this use of the counts.
+#'
+#' The summary distinguishes a stored matrix (`v_present`), its validity
+#' (`v_valid`), and whether its scale matches that of the estimates
+#' (`estimate_vcov_scale_compatible`). After selecting columns, check
+#' `var_method` as well as `smoothing_present`. The latter reports whether
+#' the smoothing settings are still attached. `smoothing_provenance_valid`
+#' says whether those settings agree with the estimates and with the record of
+#' the fit. It is `FALSE` if, for example, someone changed `scope` by hand.
+#' `smoothing_v_relation` compares the scales used for smoothing and
+#' covariance, and `v_stale` flags an unchanged matrix after replacement of
+#' standard errors on a matching scale.
 #'
 #' @seealso
 #' \itemize{
 #'   \item \code{\link[=sm_estimate]{sm_estimate()}} for producing estimates
 #'     and descriptions of the estimate columns.
+#'   \item [sm_plot_se()] for a plot of each standard error against the number
+#'     of students, with the flagged estimates marked.
 #'   \item \code{\link[=sm_suppression_report]{sm_suppression_report()}} for
 #'     examining suppression in published input data.
 #'   \item \code{vignette("a6-diagnostics-and-suppression")} for the applied
@@ -111,22 +150,21 @@
 #' }
 #'
 #' @examples
-#' \dontshow{set.seed(1L)}
-#' data(prek_sim, package = "sitemix")
+#' library(sitemix)
 #' est <- sm_estimate(
 #'   subset(prek_sim, year == 2024),
-#'   family    = "binomial",
+#'   family = "binomial",
 #'   indicator = "frpm"
 #' )
 #'
-#' # Start with a summary of all estimates:
-#' diag_s <- sm_diagnose(est, verbose = FALSE)
-#' class(diag_s)
+#' # One row for the whole result. How many of the 50 sites have fewer than ten
+#' # students, and how many have fewer than 30?
+#' checks <- sm_diagnose(est, verbose = FALSE)
+#' checks[c("n_cells", "n_flag_small_n", "n_flag_below_accountability")]
 #'
-#' # Inspect the diagnostics for individual estimates:
-#' diag_r <- sm_diagnose(est, level = "row", verbose = FALSE)
-#' head(diag_r, 5)
-#'
+#' # One row for each site. S001 has nine students and falls below both.
+#' rows <- sm_diagnose(est, level = "row", verbose = FALSE)
+#' head(rows[c("site_id", "n", "flag_small_n", "flag_below_accountability")], 3)
 #' @family audit
 #' @export
 sm_diagnose <- function(
@@ -144,9 +182,37 @@ sm_diagnose <- function(
     row = .sm_diagnose_row(x),
     vcov = .sm_diagnose_vcov(x)
   )
+  # Unverified estimates have no trustworthy original student denominators.
+  students <- if (!.sm_design_unknown(x)) attr(x, "student_counts", exact = TRUE)
+  if (!is.null(students)) {
+    # Count a site-year's retained students once even with multiple indicators.
+    keys <- c("site_id", "year")
+    current <- data.frame(site_id = x$site_id, year = x$year)
+    students$in_current <- vctrs::vec_in(students[keys], current)
+    if (identical(level, "summary")) {
+      out$n_original_input <- sum(students$n_input)
+      out$n_original_complete <- sum(students$n_complete)
+      out$n_original_groups <- nrow(students)
+      out$n_original_dropped_groups <- sum(students$dropped)
+      out$n_current_complete <- sum(students$n_complete[students$in_current])
+    }
+    attr(out, "student_counts") <- students
+  }
 
+  if (.sm_design_unknown(x)) {
+    attr(out, "design_status") <- "unverified"
+    if (isTRUE(verbose)) message("Unverified sampling design. Re-estimate before further analysis.")
+  }
   if (isTRUE(verbose)) {
     .sm_diagnose_cli_summary(x, summary = .sm_diagnose_summary(x))
+    if (!is.null(students)) {
+      cli::cli_inform(paste0(
+        "Of {sum(students$n_input)} original student rows, {sum(students$n_complete)} were complete. ",
+        "Complete rows were absent in {sum(students$dropped)} of {nrow(students)} original site-years. ",
+        "This result includes {sum(students$in_current)} site-year{?s}. ",
+        "Inspect the `student_counts` attribute for details."
+      ))
+    }
   }
   out
 }
@@ -158,7 +224,7 @@ sm_diagnose <- function(
       class = "sitemix_error_input_class",
       expected = "sitemix_estimates",
       actual = paste(class(x), collapse = "/"),
-      fix = "Diagnose an object returned by `sm_estimate()` or `sm_estimate_from_counts()`."
+      fix = "Use output from `sm_estimate()`, `sm_estimate_from_counts()` or `sm_estimate_from_aggregates()`."
     )
   }
   validate.sitemix_estimates(x)
@@ -208,21 +274,27 @@ sm_diagnose <- function(
 .sm_diagnose_summary <- function(x) {
   facts <- .sm_uncertainty_facts(x)
   severity <- .sm_diagnose_summary_severity(x, facts)
+  groups <- .sm_site_year_groups(x)
   var_method_counts <- table(x$var_method, useNA = "no")
-  denominators <- if (nrow(x) == 0L) {
+  # A bound on a hidden denominator is operational, not a published count.
+  observed_n <- x$n
+  sensitivity <- .sm_is_suppression_sensitivity_row(x)
+  if (any(sensitivity)) observed_n[sensitivity] <- x$sensitivity_n[sensitivity]
+  observed_n <- observed_n[!is.na(observed_n)]
+  denominators <- if (!length(observed_n)) {
     list(min = NA_integer_, median = NA_real_, max = NA_integer_)
   } else {
     list(
-      min = as.integer(min(x$n)),
-      median = as.numeric(stats::median(x$n)),
-      max = as.integer(max(x$n))
+      min = as.integer(min(observed_n)),
+      median = as.numeric(stats::median(observed_n)),
+      max = as.integer(max(observed_n))
     )
   }
   out <- tibble::tibble(
     family = .sm_diagnose_attr_chr(x, "family"),
     sitemix_role = .sm_diagnose_attr_chr(x, "sitemix_role"),
     n_cells = as.integer(nrow(x)),
-    n_groups = as.integer(length(unique(paste(x$site_id, x$year, sep = "\r")))),
+    n_groups = as.integer(length(groups)),
     n_sites = as.integer(length(unique(x$site_id))),
     n_years = as.integer(length(unique(x$year))),
     n_indicators = as.integer(length(unique(x$indicator))),
@@ -241,7 +313,7 @@ sm_diagnose <- function(
     estimate_scale = .sm_diagnose_estimate_scale(x),
     v_present = .sm_has_v(x),
     k_present = "K" %in% names(x),
-    n_psd_repair_fired = .sm_diagnose_psd_repair_count(x),
+    n_psd_repair_fired = .sm_diagnose_psd_repair_count(x, groups),
     scalar_uncertainty_finite = facts$scalar_uncertainty_finite,
     scalar_se_positive = facts$scalar_se_positive,
     scalar_se_nonpositive_unexplained = facts$scalar_se_nonpositive_unexplained,
@@ -351,11 +423,10 @@ sm_diagnose <- function(
   as.character(value)
 }
 
-.sm_diagnose_psd_repair_count <- function(x) {
+.sm_diagnose_psd_repair_count <- function(x, groups) {
   if (!.sm_has_v(x)) {
     return(NA_integer_)
   }
-  groups <- split(seq_len(nrow(x)), paste(x$site_id, x$year, sep = "\r"))
   as.integer(sum(vapply(groups, function(idx) {
     identical(x$V[[idx[[1]]]]$psd_repair, "eigen_clip_tol")
   }, logical(1))))
@@ -453,7 +524,9 @@ sm_diagnose <- function(
     }
   }, character(1))
 
-  out <- tibble::as_tibble(x)
+  # Build a report from the columns. sm_diagnose() attaches only verified
+  # student counts and marks estimates whose design cannot be verified.
+  out <- tibble::as_tibble(as.data.frame(x))
   unavailable <- .sm_is_suppressed_unavailable_row(x)
   row_scalar_finite <- is.finite(x$theta_hat) & is.finite(x$se)
   row_scalar_positive <- row_scalar_finite & x$se > 0
@@ -505,7 +578,7 @@ sm_diagnose <- function(
   }
 
   facts <- .sm_uncertainty_facts(x)
-  groups <- split(seq_len(nrow(x)), paste(x$site_id, x$year, sep = "\r"))
+  groups <- .sm_site_year_groups(x)
   rows <- lapply(groups, function(idx) {
     V <- x$V[[idx[[1]]]]
     mat <- (as.matrix(V) + t(as.matrix(V))) / 2
@@ -675,6 +748,15 @@ format.sitemix_diagnostics_summary <- function(x, ...) {
 #' @noRd
 #' @export
 print.sitemix_diagnostics_summary <- function(x, ...) {
+  fields <- c(
+    "n_cells", "n_groups", "n_indicators", "scalar_uncertainty_finite",
+    "scalar_se_positive", "indicator_scale_consistent", "v_valid",
+    "suppression_sensitivity_role", "v_stale", "diag_severity"
+  )
+  if (nrow(x) != 1L || !all(fields %in% names(x))) {
+    print(tibble::as_tibble(x), ...)
+    return(invisible(x))
+  }
   cat(
     "sitemix_diagnostics_summary: ",
     x$n_cells[[1]],
@@ -712,6 +794,10 @@ format.sitemix_diagnostics_row <- function(x, ...) {
 #' @noRd
 #' @export
 print.sitemix_diagnostics_row <- function(x, ...) {
+  if (!"diag_severity" %in% names(x)) {
+    print(tibble::as_tibble(x), ...)
+    return(invisible(x))
+  }
   counts <- table(factor(x$diag_severity, levels = c("ok", "note", "warning", "error")))
   cat(
     "sitemix_diagnostics_row: ",
@@ -740,6 +826,11 @@ format.sitemix_diagnostics_vcov <- function(x, ...) {
 #' @noRd
 #' @export
 print.sitemix_diagnostics_vcov <- function(x, ...) {
+  fields <- c("diag_severity", "psd_ok", "psd_repair", "vcov_scale")
+  if (!all(fields %in% names(x))) {
+    print(tibble::as_tibble(x), ...)
+    return(invisible(x))
+  }
   counts <- table(factor(
     x$diag_severity,
     levels = c("ok", "note", "warning", "error")

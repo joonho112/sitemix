@@ -64,6 +64,7 @@ test_that("registered leaves map to expected branches", {
       "sitemix_error_input_columns",
       "sitemix_error_input_type",
       "sitemix_error_input_missing",
+      "sitemix_error_input_empty",
       "sitemix_error_input_indicator_count",
       "sitemix_error_frechet_envelope_missing",
       "sitemix_error_invalid_family",
@@ -131,7 +132,7 @@ test_that("registered leaves map to expected branches", {
       "sitemix_error_input_path_conflict"
     ),
     branch = c(
-      rep("sitemix_error_input", 6),
+      rep("sitemix_error_input", 7),
       rep("sitemix_error_argument", 50),
       rep("sitemix_error_estimate", 3),
       rep("sitemix_error_vcov", 3),
@@ -153,6 +154,7 @@ test_that("registered warning classes are locked", {
     c(
       "sitemix_warning",
       "sitemix_warning_dropped_rows",
+      "sitemix_warning_indicator_override",
       "sitemix_warning_working_independence_default",
       "sitemix_warning_frechet_d1b_heuristic",
       "sitemix_warning_frechet_non_diagonal_v",
@@ -196,40 +198,6 @@ test_that("retired and orphan condition leaves are absent from active registries
 
   expect_false(any(retired %in% active))
   expect_false(any(grepl("adapter|ebrecipe|eb_handoff", active)))
-})
-
-test_that("source and generated docs name only registered condition tokens", {
-  package_root <- normalizePath(
-    testthat::test_path("..", ".."),
-    winslash = "/",
-    mustWork = TRUE
-  )
-  files <- c(
-    list.files(file.path(package_root, "R"), pattern = "\\.R$", full.names = TRUE),
-    list.files(file.path(package_root, "man"), pattern = "\\.Rd$", full.names = TRUE)
-  )
-  text <- paste(
-    unlist(lapply(files, readLines, warn = FALSE), use.names = FALSE),
-    collapse = "\n"
-  )
-  matches <- gregexpr(
-    "sitemix_(?:error|warning)(?:_[A-Za-z0-9]+)*",
-    text,
-    perl = TRUE
-  )
-  documented <- unique(regmatches(text, matches)[[1L]])
-  registered <- unique(c(
-    "sitemix_error",
-    sitemix:::.sm_input_error_classes,
-    sitemix:::.sm_argument_error_classes,
-    sitemix:::.sm_estimate_error_classes,
-    sitemix:::.sm_vcov_error_classes,
-    sitemix:::.sm_aggregate_error_classes,
-    sitemix:::.sm_warning_classes_known,
-    unname(sitemix:::.sm_diagnostic_warning_codes_known)
-  ))
-
-  expect_length(setdiff(documented, registered), 0L)
 })
 
 test_that("all registered error classes preserve inheritance, message body, and metadata", {

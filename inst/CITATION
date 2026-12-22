@@ -1,11 +1,35 @@
-citHeader("To cite the sitemix package in publications, please use:")
+citHeader("Cite the version of sitemix used for the analysis and the article describing the methods.")
+
+# Preserve the original Manual key so existing references continue to resolve.
+# The fallback year is the software release year for undated source installs.
+release_date <- meta[["Date/Publication"]]
+if (is.null(release_date)) release_date <- meta[["Date"]]
+release_year <- if (length(release_date) && grepl("^[0-9]{4}", release_date)) {
+  substr(release_date, 1L, 4L)
+} else {
+  "2026"
+}
 
 bibentry(
   bibtype = "Manual",
   key     = "lee_2026_sitemix",
-  title   = "sitemix: Proportions and Sampling Uncertainty for Sites and Groups",
+  title   = "{sitemix}: Proportions and Sampling Uncertainty for Sites and Groups",
   author  = person(given = "JoonHo", family = "Lee", email = "jlee296@ua.edu"),
-  year    = "2026",
+  year    = release_year,
   note    = paste("R package version", meta$Version),
   url     = "https://joonho112.github.io/sitemix/"
+)
+
+bibentry(
+  bibtype = "Article",
+  key     = "lee_hooper_2026_sitemix",
+  title   = paste("{sitemix}: An {R} package for site- and group-level proportions",
+                  "and uncertainty from individual records and aggregate counts"),
+  author  = c(person(given = "JoonHo", family = "Lee"),
+              person(given = "Alison", family = "Hooper")),
+  year    = "2026",
+  journal = "SoftwareX",
+  volume  = "36",
+  pages   = "103131",
+  doi     = "10.1016/j.softx.2026.103131"
 )

@@ -330,3 +330,45 @@ test_that("a suppression bound never overwrites an observed denominator", {
     expect_true(all(is.na(e$se)))
   }
 })
+
+test_that("a hidden denominator bound is excluded from observed size summaries", {
+  d <- suppression_role_d0(hidden = TRUE)
+  d$c_jt <- NA_integer_
+  d$suppression_flag <- TRUE
+  d$n_jt[2L] <- 4L
+  x <- sm_estimate_from_aggregates(
+    d, "binomial", suppression = "upper_bound", suppressed_n_strategy = "worst_case_bound",
+    suppressed_n_bound = 9L, suppression_sensitivity_acknowledge = TRUE
+  )
+  expect_identical(x$n, c(9L, 4L))
+  expect_identical(x$sensitivity_n, c(NA_integer_, 4L))
+  expect_identical(x$sensitivity_var_raw, c(NA_real_, 0.0625))
+  expect_true(all(is.na(x$theta_raw) & is.na(x$se_raw)))
+  expect_equal(sum(x$sensitivity_n, na.rm = TRUE), 4L)
+  diag <- sm_diagnose(x, verbose = FALSE)
+  expect_equal(c(diag$min_n, diag$median_n, diag$max_n), rep(4, 3))
+  hidden <- sm_diagnose(x[1L, ], verbose = FALSE)
+  expect_true(all(is.na(c(hidden$min_n, hidden$median_n, hidden$max_n))))
+
+  # Flags test the recorded scenario size, including equality at a bound.
+  for (limit in c(10L, 30L)) {
+    bound <- sm_estimate_from_aggregates(
+      d, "binomial", suppression = "upper_bound", suppressed_n_strategy = "worst_case_bound",
+      suppressed_n_bound = limit, suppression_sensitivity_acknowledge = TRUE,
+      min_n = limit, accountability_n = 30L
+    )
+    summary <- sm_diagnose(bound, verbose = FALSE)
+    expect_identical(bound$flag_small_n, c(FALSE, TRUE))
+    expect_identical(bound$flag_below_accountability, c(limit < 30L, TRUE))
+    expect_equal(c(summary$min_n, summary$median_n, summary$max_n), rep(4, 3))
+    expect_equal(summary$n_flag_small_n, 1L)
+    expect_equal(summary$n_flag_below_accountability, 1L + (limit < 30L))
+  }
+
+  d$n_jt <- 4L
+  d$c_jt[2L] <- 0L
+  d$suppression_flag[2L] <- FALSE
+  z <- sm_estimate_from_aggregates(d, "binomial")
+  expect_identical(z$estimate_status, c("suppressed_missing", "identified"))
+  expect_identical(z$theta_raw, c(NA_real_, 0))
+})

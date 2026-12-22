@@ -146,6 +146,18 @@ cross_canonical_output <- function(x) {
 }
 
 cross_expect_same_output <- function(x, y, ignore_input_mode = FALSE) {
+  # A change of labels or input route must not change the sampling record
+  # in an issued estimate. Compare exported rows after validating the sources.
+  if (ignore_input_mode || !inherits(y, "sitemix_estimates")) {
+    testthat::expect_true(validate.sitemix_estimates(x))
+    if (ignore_input_mode) {
+      testthat::expect_true(validate.sitemix_estimates(y))
+      testthat::expect_true(all(x$input_mode == "student_level"))
+      testthat::expect_true(all(y$input_mode == "counts_full_suff"))
+    }
+    x <- as.data.frame(x)
+    y <- as.data.frame(y)
+  }
   x <- cross_canonical_output(x)
   y <- cross_canonical_output(y)
   if (isTRUE(ignore_input_mode)) {
@@ -165,6 +177,8 @@ cross_expect_same_output <- function(x, y, ignore_input_mode = FALSE) {
 }
 
 cross_restore_labels <- function(x, site_inverse, indicator_inverse) {
+  testthat::expect_true(validate.sitemix_estimates(x))
+  x <- as.data.frame(x)
   x$site_id <- unname(site_inverse[as.character(x$site_id)])
   x$indicator <- unname(indicator_inverse[as.character(x$indicator)])
   if ("V" %in% names(x)) {

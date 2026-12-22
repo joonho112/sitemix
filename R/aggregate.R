@@ -45,13 +45,27 @@
   .sm_validate_id_cols(data, id_cols)
   .sm_validate_na_action(na_action)
 
-  if (identical(family, "binomial")) {
+  counts <- if (identical(family, "binomial")) {
     .sm_aggregate_binomial_student(data, indicator, id_cols, na_action)
   } else if (identical(family, "multivariate")) {
     .sm_aggregate_multivariate_student(data, indicators, id_cols, na_action)
   } else {
     .sm_aggregate_multinomial_student(data, indicator, id_cols, na_action)
   }
+  attr(counts, "student_counts") <- .sm_student_counts(data, id_cols, counts)
+  counts
+}
+
+# Keep only group counts. A group with no complete students has no estimate.
+.sm_student_counts <- function(data, id_cols, counts) {
+  input <- vctrs::vec_group_loc(.sm_standardize_ids(data, id_cols))
+  at <- vctrs::vec_match(input$key, counts[c("site_id", "year")])
+  out <- input$key
+  out$n_input <- lengths(input$loc)
+  out$n_complete <- counts$n_jt[at]
+  out$dropped <- is.na(at)
+  out$n_complete[out$dropped] <- 0L
+  tibble::as_tibble(.sm_sort_count_rows(out))
 }
 
 .sm_aggregate_binomial_student <- function(data, indicator, id_cols, na_action) {
@@ -91,33 +105,33 @@
   work <- .sm_standardize_student_frame(data, id_cols, complete)
   .sm_require_retained_rows(work)
 
-  y <- as.data.frame(data[complete, indicators, drop = FALSE])
-  y[] <- lapply(y, as.integer)
-
+  y <- as.matrix(data[complete, indicators, drop = FALSE])
+  storage.mode(y) <- "double"
+  pairs <- utils::combn(seq_along(indicators), 2L)
   count_cols <- paste0("c_jt_", indicators)
   pair_cols <- .sm_pairwise_count_cols(indicators)
-  pair_index <- utils::combn(seq_along(indicators), 2, simplify = FALSE)
+  # Labels are for display only. Two distinct pairs, or a pair and a
+  # marginal, can have the same flattened name. Preserve ordinary names
+  # when possible, otherwise use a separate namespace of pair positions.
+  if (anyDuplicated(c(count_cols, pair_cols))) {
+    pair_cols <- paste0(".pair_", pairs[1L, ], "_", pairs[2L, ])
+  }
+
   groups <- .sm_group_slices(work$site_id, work$year)
-
-  rows <- lapply(groups, function(idx) {
-    row <- data.frame(
-      site_id = work$site_id[[idx[[1]]]],
-      year = work$year[[idx[[1]]]],
-      n_jt = as.integer(length(idx)),
-      stringsAsFactors = FALSE
-    )
-    for (i in seq_along(indicators)) {
-      row[[count_cols[[i]]]] <- as.integer(sum(y[[i]][idx]))
-    }
-    for (i in seq_along(pair_index)) {
-      pair <- pair_index[[i]]
-      row[[pair_cols[[i]]]] <- as.integer(sum(y[[pair[[1]]]][idx] * y[[pair[[2]]]][idx]))
-    }
-    row
-  })
-
+  first <- vapply(groups, function(idx) idx[[1L]], integer(1))
+  totals <- vapply(groups, function(idx) {
+    x <- y[idx, , drop = FALSE]
+    joint <- crossprod(x)
+    as.integer(c(diag(joint), joint[t(pairs)]))
+  }, integer(length(count_cols) + length(pair_cols)))
+  rownames(totals) <- c(count_cols, pair_cols)
+  out <- data.frame(
+    site_id = work$site_id[first], year = work$year[first],
+    n_jt = lengths(groups), t(totals),
+    check.names = FALSE, stringsAsFactors = FALSE
+  )
   .sm_finalize_count_table(
-    do.call(rbind, rows),
+    out,
     family = "multivariate",
     input_mode = "student_level",
     indicator_order = indicators,
@@ -175,21 +189,6 @@
     indicator = indicator,
     indicators = indicators
   )
-
-  if (identical(family, "multinomial") && !is.null(indicators)) {
-    expected <- paste0("c_jt_", indicators)
-    .sm_require_columns(data, expected)
-    if (!setequal(expected, schema$count_cols)) {
-      .sm_abort_input(
-        "Explicit multinomial count levels must match the full category count set.",
-        class = "sitemix_error_input_indicator_count",
-        expected = schema$count_cols,
-        actual = expected,
-        fix = "Use `levels` only to reorder all emitted categories, not to drop categories."
-      )
-    }
-    schema$count_cols <- expected
-  }
 
   ids <- .sm_standardize_ids(data, id_cols)
   .sm_validate_unique_count_keys(ids$site_id, ids$year)
@@ -262,15 +261,13 @@
 
 .sm_group_slices <- function(site_id, year) {
   keys <- data.frame(site_id = site_id, year = year, stringsAsFactors = FALSE)
-  keys <- keys[order(keys$site_id, keys$year), , drop = FALSE]
-  key_values <- unique(keys)
-  lapply(seq_len(nrow(key_values)), function(i) {
-    which(site_id == key_values$site_id[[i]] & year == key_values$year[[i]])
-  })
+  # Group once, then sort distinct typed keys while preserving input order within each group.
+  groups <- vctrs::vec_group_loc(keys)
+  groups$loc[.sm_order_group_keys(groups$key)]
 }
 
 .sm_sort_count_rows <- function(out) {
-  out[order(out$site_id, out$year), , drop = FALSE]
+  out[.sm_order_group_keys(out[c("site_id", "year")]), , drop = FALSE]
 }
 
 .sm_multinomial_levels <- function(x) {
@@ -279,7 +276,7 @@
     out <- levels(x)
     out <- out[out %in% observed]
   } else {
-    out <- sort(unique(observed))
+    out <- sort(unique(enc2utf8(observed)), method = "radix")
   }
   if (length(out) < 2L) {
     .sm_abort_input(

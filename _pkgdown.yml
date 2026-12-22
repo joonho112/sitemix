@@ -2,6 +2,7 @@ url: https://joonho112.github.io/sitemix/
 
 development:
   mode: release
+  version_label: muted
 
 template:
   bootstrap: 5
@@ -19,6 +20,18 @@ template:
         display: inline-block;
         min-width: 100%;
       }
+      @media (max-width: 575.98px) {
+        .katex-display > .katex > .katex-html { white-space: nowrap; }
+        .katex-display > .katex > .katex-html > .tag {
+          position: sticky;
+          right: 0;
+          display: block;
+          width: fit-content;
+          margin-left: auto;
+        }
+        .katex-display > .katex > .katex-html > .tag > .strut { display: none; }
+      }
+      .template-citation-authors pre { white-space: pre-wrap; }
       </style>
   bootswatch: cosmo
   bslib:
@@ -36,21 +49,22 @@ authors:
     html: "JoonHo Lee ([jlee296@ua.edu](mailto:jlee296@ua.edu))"
 
 home:
-  title: "sitemix — Site-level proportions and sampling uncertainty"
+  title: "Proportions and sampling uncertainty for sites and groups"
   description: |
-    Estimate proportions and sampling uncertainty from student records,
-    counts, or published aggregates. Return standard errors and optional
-    covariance matrices, with diagnostics and tools for suppressed data
-    and sensitivity analysis.
+    Estimate proportions and standard errors for each site and year
+    from individual records, counts, or published tables. Use covariance
+    matrices to compare proportions within a site.
   links:
-  - text: "Getting started"
+  - text: "Estimate a site proportion"
     href: articles/a1-getting-started.html
   - text: "Choose an input format"
     href: articles/a2-input-formats.html
-  - text: "Understand sampling uncertainty"
+  - text: "Plot estimates and standard errors"
+    href: reference/sm_plot_estimates.html
+  - text: "Sampling uncertainty"
     href: articles/m1-statistical-foundations.html
   sidebar:
-    structure: [links, license, community, citation, authors, dev]
+    structure: [links, license, community, citation, authors]
 
 navbar:
   structure:
@@ -63,42 +77,42 @@ navbar:
     articles:
       text: Articles
       menu:
-      - text: Getting started
+      - text: Estimate a site proportion
         href: articles/a1-getting-started.html
-      - text: Choosing an input format
+      - text: Choose an input format
         href: articles/a2-input-formats.html
-      - text: Binary proportions
+      - text: One binary indicator
         href: articles/a3-scenario-binomial.html
-      - text: Overlapping indicators and categories
+      - text: Overlapping and exclusive groups
         href: articles/a4-multivariate-multinomial.html
-      - text: Published aggregates
+      - text: Use published counts
         href: articles/a5-published-aggregates.html
-      - text: Diagnostics and suppressed data
+      - text: Check estimates and suppression
         href: articles/a6-diagnostics-and-suppression.html
-      - text: Smoothing and sensitivity analysis
+      - text: Smoothing and Fréchet analysis
         href: articles/a7-variance-smoothing-and-frechet.html
-      - text: Using estimates in further analyses
+      - text: Weights and within-site contrasts
         href: articles/a8-downstream-workflows.html
-      - text: A complete simulated example
+      - text: A pre-kindergarten case study
         href: articles/a9-case-study-end-to-end.html
     methods:
       text: Methods
       menu:
       - text: Sampling uncertainty
         href: articles/m1-statistical-foundations.html
-      - text: Binomial SEs and transformations
+      - text: Binomial standard errors
         href: articles/m2-scalar-se-binomial.html
-      - text: Covariance for overlapping indicators
+      - text: Overlapping binary indicators
         href: articles/m3-multivariate-sur-covariance.html
       - text: Multinomial covariance
         href: articles/m4-multinomial-simplex.html
-      - text: Uncertainty from aggregates
+      - text: Uncertainty from published counts
         href: articles/m5-aggregate-engines.html
       - text: Experimental variance smoothing
         href: articles/m6-variance-smoothing-theory.html
-      - text: Fréchet bounds and projections
+      - text: Pairwise Fréchet bounds
         href: articles/m7-frechet-envelope-theory.html
-      - text: Understanding returned estimates
+      - text: Reading the estimates table
         href: articles/m8-output-contract.html
     github:
       icon: fab fa-github
@@ -108,8 +122,9 @@ navbar:
 articles:
 - title: Applied examples
   desc: >
-    Choose an input format, estimate proportions, check the results,
-    and use their uncertainty in further analyses.
+    Estimate the proportion of students eligible for free or reduced-price
+    meals at each site. How precisely can we compare it with the proportion
+    enrolled in SNAP if we lack a count of students in both groups?
   navbar: ~
   contents:
   - a1-getting-started
@@ -124,8 +139,9 @@ articles:
 
 - title: Methods
   desc: >
-    Assumptions and formulas for standard errors, covariance,
-    aggregate data, variance smoothing, and Fréchet sensitivity analysis.
+    How does the sampling design affect a standard error? When can we
+    estimate the covariance between two proportions? These articles
+    explain the calculations and the assumptions behind them.
   navbar: ~
   contents:
   - m1-statistical-foundations
@@ -139,53 +155,75 @@ articles:
 
 reference:
 - title: Package overview
+  desc: >
+    Choose a function for your data and learn which standard error to
+    report with each estimate.
   contents:
   - sitemix-package
 
 - title: Estimate proportions
   desc: >
-    Estimate site-year proportions from student records, counts, or
-    published aggregates. The count and aggregate wrappers select the
-    corresponding input path.
+    Start with individual records, counts, or a published table. For
+    overlapping indicators, check whether the counts include the number
+    of people who meet both conditions in each pair.
   contents:
   - sm_estimate
   - sm_estimate_from_counts
   - sm_estimate_from_aggregates
 
+- title: Plot estimates and standard errors
+  desc: >
+    Compare sites, see how the standard error depends on the number of
+    students, and follow a few sites over time. The other three functions
+    draw a covariance matrix, smoothed standard errors, and the range of
+    covariances that two published counts allow.
+  contents:
+  - sm_plot_estimates
+  - sm_plot_se
+  - sm_plot_trends
+  - sm_plot_covariance
+  - sm_plot_smoothing
+  - sm_plot_frechet
+
 - title: Check estimates and suppression
   desc: >
-    Examine returned estimates and covariance, or summarize suppression
-    and denominator thresholds in a publisher's input table.
+    Check estimates, standard errors, and covariance matrices. For a
+    published table, count suppressed values and small denominators
+    before estimating proportions.
   contents:
   - sm_diagnose
   - sm_suppression_report
 
 - title: Covariance and dependence
   desc: >
-    Inspect covariance matrices and explore dependence when only marginal
-    counts are available. Fréchet results separate pairwise intervals
-    from projected dependence scenarios.
+    Read a covariance matrix for one site and year. With only marginal
+    counts, distinguish pairwise Fréchet bounds from the dependence
+    scenarios used in a sensitivity analysis.
   contents:
   - sm_vcov
   - sm_frechet_envelope
 
 - title: Experimental variance smoothing
   desc: >
-    Fit a log-variance model to eligible rows. The function adds alternative
-    standard errors by default; improved performance is not guaranteed.
+    Fit a model for the log variance. By default, the smoothed standard
+    errors appear alongside the originals. Smoothing need not improve
+    their accuracy.
   contents:
   - sm_smooth_variance
 
 - title: Reshape subgroup data
   desc: >
-    Prepare subgroup tables for estimation. Treat subgroups as separate
-    sites or as indicators within a site, according to the analysis.
+    Give each subgroup its own site identifier to estimate subgroup
+    rates or shares of a site total. To keep the original sites, arrange
+    subgroup rates as separate indicators.
   contents:
   - sm_pivot_subgroups_to_sites
   - sm_pivot_subgroups_to_indicators
 
 - title: Simulated example data
-  desc: A simulated pre-kindergarten panel for learning and checking the methods.
+  desc: >
+    The records cover the same 50 pre-kindergarten sites from 2021
+    through 2025. Each student appears once.
   contents:
   - prek_sim
 

@@ -42,16 +42,15 @@ smooth_multiyear_counts <- function(n = 60L) {
 }
 
 smooth_unexpected_slope_estimates <- function(n = 60L) {
-  out <- sitemix::sm_estimate_from_counts(
+  # A fixed population changes the slope as the sampling fraction grows.
+  # Obtain it from the estimator instead of editing n_eff on a fitted object.
+  sitemix::sm_estimate_from_counts(
     smooth_counts(n),
     family = "binomial",
     indicator = "absent",
-    min_n = 1L
+    min_n = 1L,
+    fpc = n + 20L
   )
-  out$n_eff <- out$n^0.6
-  out$se <- 1 / (2 * sqrt(out$n_eff))
-  expect_true(validate.sitemix_estimates(out))
-  out
 }
 
 smooth_d1_matrix_estimates <- function(n = 60L) {
@@ -646,8 +645,14 @@ test_that("legacy fh smoothing provenance remains readable", {
     vst = "none",
     min_n = 1L
   )
+  # A fresh estimate must reject an invented smoothing method. A genuine
+  # legacy record can still be read and diagnosed as unverified.
   out$se_pre_smoothing <- out$se
   out$var_method <- paste0(out$var_method, " + fh_smooth_loglinear")
+  expect_error(validate.sitemix_estimates(out), class = "sitemix_error_design_lost")
+  attr(out, "sm_design") <- NULL
+  attr(out, "sm_design_version") <- NULL
+  expect_identical(attr(sm_diagnose(out, verbose = FALSE), "design_status"), "unverified")
 
   expect_true(validate.sitemix_estimates(out))
   expect_equal(
@@ -821,4 +826,123 @@ test_that("public smoothing fit failures are atomic and classed", {
 
   expect_null(attr(out, "smoothing", exact = TRUE))
   expect_false("se_smoothed" %in% names(out))
+})
+
+test_that("authorized SE overwrites stay verifiable by key after reordering", {
+  for (vst in c("none", "arcsine")) {
+    x <- sm_estimate_from_counts(
+      smooth_raw_counts(), family = "binomial", indicator = "absent", vst = vst
+    )
+    for (scale in c("se", "se_raw")) {
+      fit <- withCallingHandlers(
+        sm_smooth_variance(x, scale = scale, min_rows = 10L, overwrite = TRUE),
+        sitemix_warning_raw_scale_smoothing = function(w) invokeRestart("muffleWarning")
+      )
+      index <- rev(seq_len(nrow(x)))
+      z <- fit[index, ]
+      prior <- paste0(scale, "_pre_smoothing")
+      expect_identical(z[[prior]], x[[scale]][index])
+      expect_true(validate.sitemix_estimates(z))
+      for (field in c(prior, scale)) {
+        bad <- z
+        bad[[field]][1L] <- 999
+        error <- if (field == "se") "sitemix_error_estimate_var_method" else "sitemix_error_design_lost"
+        expect_error(validate.sitemix_estimates(bad), class = error)
+      }
+    }
+  }
+})
+
+test_that("optional smoothing audit columns are independent of FPC and issued SEs", {
+  for (vst in c("none", "arcsine", "logit")) {
+    x <- sm_estimate_from_counts(
+      smooth_raw_counts(), family = "binomial", indicator = "absent", vst = vst
+    )
+    for (scale in c("se", "se_raw")) {
+      smooth <- function(input) {
+        withCallingHandlers(
+          sm_smooth_variance(input, scale = scale, min_rows = 10L, overwrite = TRUE),
+          sitemix_warning_raw_scale_smoothing = function(w) invokeRestart("muffleWarning")
+        )
+      }
+      fit <- smooth(x)
+      prior <- paste0(scale, "_pre_smoothing")
+      core <- fit[, seq_len(18L)]
+      expect_s3_class(core, "sitemix_estimates")
+      expect_identical(core$se, fit$se)
+      expect_identical(core$se_raw, fit$se_raw)
+      expect_true(validate.sitemix_estimates(core))
+      expect_identical(smooth(core)[[prior]], fit[[scale]])
+
+      if (requireNamespace("dplyr", quietly = TRUE)) {
+        slim <- dplyr::select(fit, -dplyr::ends_with("pre_smoothing"))
+        expect_true(validate.sitemix_estimates(slim))
+      }
+      fit[[prior]] <- NULL
+      expect_no_error(sm_diagnose(fit, verbose = FALSE))
+      fit[[prior]] <- rep(999, nrow(fit))
+      expect_error(sm_diagnose(fit, verbose = FALSE), class = "sitemix_error_design_lost")
+      core$se_raw[1L] <- 999
+      expect_error(sm_diagnose(core, verbose = FALSE), class = "sitemix_error_design_lost")
+    }
+  }
+
+  finite <- sm_estimate_from_counts(
+    smooth_raw_counts(), family = "binomial", indicator = "absent", fpc = 800L
+  )
+  fitted <- sm_smooth_variance(finite, min_rows = 10L, overwrite = TRUE)
+  err <- tryCatch(fitted[, seq_len(18L)], error = identity)
+  expect_s3_class(err, "sitemix_error_design_lost")
+  expect_identical(err$actual, "FPC columns")
+})
+
+test_that("a smoothing overwrite authenticates the visible method and each optional prior SE", {
+  check_lost <- function(z, field) {
+    err <- tryCatch(sm_diagnose(z, verbose = FALSE), error = identity)
+    testthat::expect_s3_class(err, "sitemix_error_design_lost")
+    testthat::expect_identical(err$actual, field)
+    testthat::expect_match(err$fix, "Re-estimate", fixed = TRUE)
+  }
+  for (vst in c("none", "arcsine", "logit")) {
+    x <- sm_estimate_from_counts(
+      smooth_raw_counts(), family = "binomial", indicator = "absent", vst = vst
+    )
+    fit <- sm_smooth_variance(x, min_rows = 10L, overwrite = TRUE)
+    for (field in c("se_pre_smoothing", "se_raw_pre_smoothing")) {
+      fake <- x
+      fake[[field]] <- x$se
+      check_lost(fake, field)
+    }
+    for (z in list(fit, fit[, seq_len(18L)])) {
+      expect_identical(z$var_method, fit$var_method)
+      expect_true(validate.sitemix_estimates(z))
+      bad <- z
+      bad$var_method <- x$var_method
+      check_lost(bad, "var_method")
+      bad$var_method <- sub("loglinear", "gam", z$var_method)
+      check_lost(bad, "var_method")
+      bad <- z
+      bad$se_raw_pre_smoothing <- 999
+      check_lost(bad, "se_raw_pre_smoothing")
+      if (requireNamespace("dplyr", quietly = TRUE)) {
+        expect_error(dplyr::mutate(z, var_method = x$var_method), class = "sitemix_error_design_lost")
+      }
+    }
+  }
+})
+
+test_that("min_rows does not truncate fractional values or overflow", {
+  x <- sm_estimate_from_counts(smooth_counts(), "binomial", indicator = "absent")
+  for (value in list(1L, 2^31, 1e10, 2.5, Inf, NA_real_, numeric(), c(2, 3))) {
+    err <- rlang::catch_cnd(sm_smooth_variance(x, min_rows = value))
+    expect_identical(class(err)[1L], "sitemix_error_invalid_smoothing_min_rows")
+    expect_match(err$message, "`min_rows`", fixed = TRUE)
+    expect_true(length(err$actual) > 0L && nzchar(err$fix))
+  }
+  for (value in c(2, 3)) {
+    fit <- sm_smooth_variance(x, min_rows = value)
+    expect_identical(attr(fit, "smoothing")$min_rows, as.integer(value))
+    expect_true(all(is.finite(fit$se_smoothed)))
+  }
+  expect_identical(sitemix:::.sm_validate_smoothing_min_rows(2^31 - 1), .Machine$integer.max)
 })

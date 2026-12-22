@@ -27,6 +27,7 @@
     .sm_validate_indicator_args(data, family, indicator, indicators)
   }
   .sm_validate_id_cols(data, id_cols)
+  .sm_require_input_rows(data)
   .sm_validate_vst(vst)
   .sm_validate_boundary_method(boundary_method)
   .sm_validate_bias_correction(bias_correction)
@@ -46,6 +47,19 @@
   invisible(TRUE)
 }
 
+.sm_require_input_rows <- function(data) {
+  if (nrow(data) == 0L) {
+    .sm_abort_input(
+      "Input has zero rows.",
+      class = "sitemix_error_input_empty",
+      expected = "at least one input row",
+      actual = 0L,
+      fix = "Check the filter or join and supply rows for at least one site and year."
+    )
+  }
+  invisible(TRUE)
+}
+
 .sm_validate_data_frame <- function(data) {
   if (!inherits(data, "data.frame")) {
     .sm_abort_input(
@@ -54,6 +68,16 @@
       expected = "data.frame",
       actual = paste(class(data), collapse = "/"),
       fix = "Pass a data frame-like object to `sm_estimate()`."
+    )
+  }
+  duplicates <- unique(names(data)[duplicated(names(data))])
+  if (length(duplicates)) {
+    .sm_abort_input(
+      paste0("Input has duplicate column names: ", .sm_cli_collapse(duplicates, quote = TRUE), "."),
+      class = "sitemix_error_input_columns",
+      expected = "unique column names",
+      actual = duplicates,
+      fix = "Rename or remove duplicate columns before supplying the data."
     )
   }
   invisible(TRUE)
@@ -101,12 +125,13 @@
 }
 
 .sm_validate_min_n <- function(min_n) {
-  if (!is.numeric(min_n) || length(min_n) != 1L || is.na(min_n) || !is.finite(min_n) || min_n <= 0 || min_n != as.integer(min_n)) {
+  issue <- .sm_integer_scalar_issue(min_n)
+  if (!is.null(issue)) {
     .sm_abort_argument(
-      "`min_n` must be a positive integer scalar.",
+      paste0("`min_n` must be a positive integer scalar (", issue, ")."),
       class = "sitemix_error_invalid_min_n",
       expected = "positive integer scalar",
-      actual = as.character(min_n),
+      actual = .sm_integer_actual(min_n),
       fix = "Use a positive whole-number threshold."
     )
   }
@@ -114,19 +139,15 @@
 }
 
 .sm_validate_accountability_n <- function(accountability_n) {
-  if (!is.numeric(accountability_n) ||
-      length(accountability_n) != 1L ||
-      is.na(accountability_n) ||
-      !is.finite(accountability_n) ||
-      accountability_n <= 0 ||
-      accountability_n != as.integer(accountability_n)) {
+  issue <- .sm_integer_scalar_issue(accountability_n)
+  if (!is.null(issue)) {
     .sm_abort_argument(
-      "`accountability_n` must be a positive integer scalar.",
+      paste0("`accountability_n` must be a positive integer scalar (", issue, ")."),
       class = "sitemix_error_invalid_accountability_n",
       expected = "positive integer scalar",
       actual = paste0(
         "value = ",
-        if (length(accountability_n) == 0L) "<empty>" else paste(as.character(accountability_n), collapse = ", "),
+        .sm_integer_actual(accountability_n),
         " (class: ", paste(class(accountability_n), collapse = "/"), ")"
       ),
       fix = "Pass a positive whole-number threshold (default `accountability_n = 30L`) that controls the `flag_below_accountability` column."
@@ -350,6 +371,11 @@
   invisible(TRUE)
 }
 
+.sm_id_cols_fix <- paste(
+  "Give the names of your site and year columns in `id_cols`,",
+  "for example `id_cols = c(\"school\", \"school_year\")`."
+)
+
 .sm_validate_id_cols <- function(data, id_cols = c("site_id", "year")) {
   if (!is.character(id_cols) || length(id_cols) != 2L || anyNA(id_cols) || any(id_cols == "") || anyDuplicated(id_cols)) {
     .sm_abort_argument(
@@ -360,22 +386,24 @@
       fix = "Use `id_cols = c(\"site_id\", \"year\")` or an equivalent pair."
     )
   }
-  .sm_require_columns(data, id_cols)
+  .sm_require_columns(data, id_cols, fix = .sm_id_cols_fix)
 
   site <- data[[id_cols[[1]]]]
   year <- data[[id_cols[[2]]]]
-  if (!(is.character(site) || is.factor(site)) || anyNA(site)) {
+  if (!(is.character(site) || is.factor(site)) ||
+        anyNA(as.character(site)) || any(as.character(site) == "")) {
     .sm_abort_input(
-      "`site_id` column must be character or factor and non-missing.",
+      "`site_id` column must be character or factor with non-empty, non-missing labels.",
       class = "sitemix_error_input_type",
-      expected = "non-missing character or factor",
+      expected = "non-empty, non-missing character or factor labels",
       actual = paste(class(site), collapse = "/"),
-      fix = "Convert site identifiers to character or factor before validation."
+      fix = "Supply a non-empty site identifier for each row as a character or factor value."
     )
   }
-  if (!.sm_is_integerish(year) || anyNA(year)) {
+  issue <- .sm_integer_issue(year)
+  if (!is.null(issue)) {
     .sm_abort_input(
-      "`year` column must contain integer years.",
+      paste0("`year` column must contain integer years (", issue, ")."),
       class = "sitemix_error_input_type",
       expected = "integer or whole-number numeric year",
       actual = paste(class(year), collapse = "/"),
@@ -386,14 +414,28 @@
   invisible(TRUE)
 }
 
+.sm_is_label <- function(x) {
+  is.character(x) && is.null(dim(x)) && length(x) == 1L && !is.na(x) && nzchar(x)
+}
+
+.sm_are_labels <- function(x, min_size = 2L) {
+  is.character(x) && is.null(dim(x)) && length(x) >= min_size &&
+    !anyNA(x) && all(nzchar(x)) && !anyDuplicated(x)
+}
+
+.sm_label_actual <- function(x) {
+  if (is.character(x) && length(x) && is.null(dim(x))) return(as.character(x))
+  paste0("class ", paste(class(x), collapse = "/"), ", length ", length(x))
+}
+
 .sm_validate_indicator_args <- function(data, family, indicator = NULL, indicators = NULL) {
   if (identical(family, "binomial") || identical(family, "multinomial")) {
-    if (!is.character(indicator) || length(indicator) != 1L || is.na(indicator) || indicator == "") {
+    if (!.sm_is_label(indicator)) {
       .sm_abort_argument(
         "`indicator` must be a single column name for binomial and multinomial families.",
         class = "sitemix_error_invalid_indicator",
         expected = "one indicator column name",
-        actual = as.character(indicator),
+        actual = .sm_label_actual(indicator),
         fix = "Pass `indicator = \"...\"` and leave `indicators = NULL`."
       )
     }
@@ -402,7 +444,7 @@
         "`indicators` must be NULL for binomial and multinomial families.",
         class = "sitemix_error_invalid_indicators",
         expected = "NULL",
-        actual = as.character(indicators),
+        actual = .sm_label_actual(indicators),
         fix = "Use `indicator` for single-column families."
       )
     }
@@ -413,16 +455,16 @@
         "`indicator` must be NULL for the multivariate family.",
         class = "sitemix_error_invalid_indicator",
         expected = "NULL",
-        actual = as.character(indicator),
+        actual = .sm_label_actual(indicator),
         fix = "Use `indicators` for multivariate binary indicators."
       )
     }
-    if (!is.character(indicators) || length(indicators) < 2L || anyNA(indicators) || any(indicators == "") || anyDuplicated(indicators)) {
+    if (!.sm_are_labels(indicators)) {
       .sm_abort_argument(
         "`indicators` must contain at least two distinct column names.",
         class = "sitemix_error_invalid_indicators",
         expected = "two or more distinct indicator column names",
-        actual = as.character(indicators),
+        actual = .sm_label_actual(indicators),
         fix = "Pass indicators in the intended covariance order."
       )
     }
@@ -463,12 +505,12 @@
 }
 
 .sm_validate_binary_indicators <- function(data, indicators, na_action = "drop_rows") {
-  if (!is.character(indicators) || length(indicators) < 2L || anyNA(indicators) || anyDuplicated(indicators)) {
+  if (!.sm_are_labels(indicators)) {
     .sm_abort_argument(
       "`indicators` must contain at least two distinct binary columns.",
       class = "sitemix_error_invalid_indicators",
       expected = "two or more distinct indicator column names",
-      actual = as.character(indicators),
+      actual = .sm_label_actual(indicators),
       fix = "Pass indicators in the intended covariance order."
     )
   }
@@ -504,10 +546,21 @@
       fix = "Convert categories to character or factor before validation."
     )
   }
-  missing <- is.na(x)
+  labels <- as.character(x)
+  if (any(labels == "", na.rm = TRUE)) {
+    .sm_abort_input(
+      "Multinomial category labels must be non-empty.",
+      class = "sitemix_error_input_type",
+      expected = "non-empty category labels or NA",
+      actual = "empty category label",
+      fix = "Supply a category label or encode a missing response as NA."
+    )
+  }
+  missing <- is.na(labels)
   .sm_handle_missing(missing, column = column, na_action = na_action)
-  levels <- unique(as.character(x[!missing]))
-  if (length(levels) < 2L) {
+  levels <- unique(labels[!missing])
+  # With no complete rows, use the same missing-data error as the binary paths.
+  if (length(levels) == 1L) {
     .sm_abort_input(
       "Multinomial indicators require at least two observed categories.",
       class = "sitemix_error_input_indicator_count",
@@ -528,15 +581,48 @@
   .sm_validate_data_frame(data)
   family <- .sm_validate_family(family)
   .sm_require_columns(data, "n_jt")
+  if (family == "binomial" && !is.null(indicators)) {
+    .sm_abort_argument(
+      "Binomial counts use only `indicator`.",
+      class = "sitemix_error_invalid_indicators",
+      expected = "NULL",
+      actual = .sm_label_actual(indicators),
+      fix = "Choose one count suffix with `indicator` and omit `indicators`."
+    )
+  }
+  if (family != "binomial" && !is.null(indicator)) {
+    .sm_abort_argument(
+      "Multivariate and multinomial counts use `indicators`.",
+      class = "sitemix_error_invalid_indicator",
+      expected = "NULL",
+      actual = .sm_label_actual(indicator),
+      fix = "Omit `indicator` and use `indicators` for the ordered labels."
+    )
+  }
+  if (identical(family, "multivariate")) {
+    if (!.sm_are_labels(indicators)) {
+      .sm_abort_argument(
+        "`indicators` is required for multivariate count inputs and cannot contain empty labels.",
+        class = "sitemix_error_invalid_indicators",
+        expected = "two or more distinct indicators",
+        actual = .sm_label_actual(indicators),
+        fix = "Pass indicators in the intended covariance order."
+      )
+    }
+    count_cols <- paste0("c_jt_", indicators)
+    pair_cols <- .sm_pairwise_count_cols(indicators)
+    pair_index <- utils::combn(seq_along(indicators), 2, simplify = FALSE)
+    reverse_cols <- .sm_validate_count_labels(indicators, count_cols, pair_cols, pair_index, names(data))
+  }
   n <- .sm_validate_count_vector(data$n_jt, column = "n_jt", positive = TRUE)
 
   if (identical(family, "binomial")) {
-    if (!is.character(indicator) || length(indicator) != 1L || is.na(indicator)) {
+    if (!.sm_is_label(indicator)) {
       .sm_abort_argument(
-        "`indicator` is required for binomial count inputs.",
+        "`indicator` is required for binomial count inputs and cannot be empty.",
         class = "sitemix_error_invalid_indicator",
         expected = "one indicator name",
-        actual = as.character(indicator),
+        actual = .sm_label_actual(indicator),
         fix = "Pass the indicator name used in `c_jt_<indicator>`."
       )
     }
@@ -547,25 +633,27 @@
   }
 
   if (identical(family, "multivariate")) {
-    if (!is.character(indicators) || length(indicators) < 2L || anyNA(indicators) || anyDuplicated(indicators)) {
-      .sm_abort_argument(
-        "`indicators` is required for multivariate count inputs.",
-        class = "sitemix_error_invalid_indicators",
-        expected = "two or more distinct indicators",
-        actual = as.character(indicators),
-        fix = "Pass indicators in the intended covariance order."
-      )
-    }
-    count_cols <- paste0("c_jt_", indicators)
-    pair_cols <- .sm_pairwise_count_cols(indicators)
-    pair_index <- utils::combn(seq_along(indicators), 2, simplify = FALSE)
     .sm_require_columns(data, c(count_cols, pair_cols))
     for (col in count_cols) {
       .sm_validate_count_bounds(data[[col]], n, col)
     }
+    has_reverse <- reverse_cols != pair_cols & reverse_cols %in% names(data)
     for (i in seq_along(pair_cols)) {
       col <- pair_cols[[i]]
       .sm_validate_count_bounds(data[[col]], n, col)
+      if (has_reverse[[i]]) {
+        reverse <- reverse_cols[[i]]
+        .sm_validate_count_bounds(data[[reverse]], n, reverse)
+        if (any(data[[col]] != data[[reverse]])) {
+          .sm_abort_input(
+            paste0("Counts for `", col, "` and `", reverse, "` are ambiguous because they disagree."),
+            class = "sitemix_error_input_columns",
+            expected = "one joint count per unordered pair on every row",
+            actual = c(col, reverse),
+            fix = "Reconcile both columns or supply only the column in the requested indicator order."
+          )
+        }
+      }
       pair <- pair_index[[i]]
       first <- data[[count_cols[[pair[[1]]]]]]
       second <- data[[count_cols[[pair[[2]]]]]]
@@ -578,7 +666,8 @@
           fix = "Check pairwise count construction and indicator ordering."
         )
       }
-      lower <- pmax(0, first + second - n)
+      # Each marginal fits an R integer, but their sum need not.
+      lower <- pmax(0, as.double(first) + second - n)
       if (any(data[[col]] < lower)) {
         .sm_abort_input(
           "Pairwise co-occurrence counts are below the feasible lower bound.",
@@ -593,6 +682,15 @@
   }
 
   count_cols <- grep("^c_jt_", names(data), value = TRUE)
+  if ("c_jt_" %in% count_cols) {
+    .sm_abort_input(
+      "Multinomial count columns require a non-empty category suffix.",
+      class = "sitemix_error_input_columns",
+      expected = "`c_jt_<category>`",
+      actual = "c_jt_",
+      fix = "Name the category after the final underscore."
+    )
+  }
   if (length(count_cols) < 2L) {
     .sm_abort_input(
       "Multinomial count input requires at least two category count columns.",
@@ -605,7 +703,7 @@
   for (col in count_cols) {
     .sm_validate_count_bounds(data[[col]], n, col)
   }
-  total <- Reduce(`+`, lapply(count_cols, function(col) data[[col]]))
+  total <- Reduce(`+`, lapply(count_cols, function(col) data[[col]]), init = 0)
   if (any(total != n)) {
     .sm_abort_input(
       "Multinomial category counts must sum to `n_jt` on every row.",
@@ -616,7 +714,62 @@
     )
   }
 
+  if (!is.null(indicators)) {
+    if (!is.character(indicators) || !is.null(dim(indicators)) || anyNA(indicators)) {
+      .sm_abort_argument(
+        "Multinomial count labels must be a character vector without missing values.",
+        class = "sitemix_error_invalid_indicators",
+        expected = "one name for each category",
+        actual = .sm_label_actual(indicators),
+        fix = "List the category suffixes in `indicators` or omit the argument."
+      )
+    }
+    expected <- paste0("c_jt_", indicators)
+    if ("c_jt_" %in% expected) {
+      .sm_abort_input(
+        "Multinomial category labels cannot be empty.",
+        class = "sitemix_error_input_columns",
+        expected = sub("^c_jt_", "", count_cols),
+        actual = "empty category label",
+        fix = "List each category once in `indicators` or omit the argument."
+      )
+    }
+    .sm_require_columns(data, expected)
+    if (anyDuplicated(expected) || !setequal(expected, count_cols)) {
+      .sm_abort_input(
+        "Explicit multinomial count levels must match the full category count set.",
+        class = "sitemix_error_input_indicator_count",
+        expected = count_cols,
+        actual = expected,
+        fix = "List each emitted category exactly once in `indicators`."
+      )
+    }
+    count_cols <- expected
+  }
+
   invisible(list(n_col = "n_jt", count_cols = count_cols, pair_cols = character()))
+}
+
+# External counts encode roles in names. Check both orders for ambiguity, but
+# continue to require each pair in the supplied indicator order when reading.
+.sm_validate_count_labels <- function(indicators, count_cols, pair_cols, pair_index, supplied) {
+  reverse <- vapply(pair_index, function(pair) {
+    paste0("c_jt_", indicators[[pair[[2L]]]], "_", indicators[[pair[[1L]]]])
+  }, character(1))
+  # One unordered pair can have the same spelling both ways, e.g. a and a_a.
+  roles <- c(count_cols, pair_cols, reverse[reverse != pair_cols])
+  # A supplied collision is still ambiguous when a reordered pair is missing.
+  ambiguous <- intersect(c(count_cols, pair_cols, supplied), roles[duplicated(roles)])
+  if (length(ambiguous)) {
+    .sm_abort_input(
+      paste0("Counts have ambiguous column names: ", .sm_cli_collapse(ambiguous, quote = TRUE), "."),
+      class = "sitemix_error_input_columns",
+      expected = "one distinct column per marginal count and indicator pair",
+      actual = ambiguous,
+      fix = "Rename the indicators and regenerate the counts, or supply individual records."
+    )
+  }
+  invisible(reverse)
 }
 
 .sm_pairwise_count_cols <- function(indicators) {
@@ -631,7 +784,7 @@
   utils::combn(indicators, 2L, simplify = FALSE)
 }
 
-.sm_require_columns <- function(data, columns) {
+.sm_require_columns <- function(data, columns, fix = NULL) {
   missing <- setdiff(columns, names(data))
   if (length(missing) > 0L) {
     .sm_abort_input(
@@ -639,7 +792,7 @@
       class = "sitemix_error_input_columns",
       expected = columns,
       actual = names(data),
-      fix = paste0("Add missing columns: ", .sm_cli_collapse(missing, quote = TRUE), ".")
+      fix = fix %||% paste0("Add missing columns: ", .sm_cli_collapse(missing, quote = TRUE), ".")
     )
   }
   invisible(TRUE)
@@ -654,23 +807,28 @@
       "Input indicator columns contain missing values.",
       class = "sitemix_error_input_missing",
       expected = "no missing indicator values",
-      actual = paste0(sum(missing), " missing in `", column, "`"),
+      actual = paste0(sum(missing), " missing in ", column),
       fix = "Drop or impute rows explicitly, or set `na_action = \"drop_rows\"`."
     )
   }
   .sm_warn(
     "Rows with missing indicator values will be dropped.",
     class = "sitemix_warning_dropped_rows",
-    actual = paste0(sum(missing), " missing in `", column, "`"),
-    fix = "Inspect the returned estimates and dropped-row diagnostics."
+    call = NULL,
+    actual = paste0(sum(missing), " missing in ", column),
+    fix = paste0(
+      "Inspect attr(sm_diagnose(x, verbose = FALSE), \"student_counts\") ",
+      "for complete rows by site and year."
+    )
   )
   invisible(TRUE)
 }
 
 .sm_validate_count_vector <- function(x, column, positive = FALSE) {
-  if (!.sm_is_integerish(x) || anyNA(x)) {
+  issue <- .sm_integer_issue(x)
+  if (!is.null(issue)) {
     .sm_abort_input(
-      paste0("`", column, "` must contain integer-like counts."),
+      paste0("`", column, "` must contain integer-like counts (", issue, ")."),
       class = "sitemix_error_input_type",
       expected = "integer-like numeric values",
       actual = paste(class(x), collapse = "/"),
@@ -713,8 +871,35 @@
   invisible(TRUE)
 }
 
-.sm_is_integerish <- function(x) {
-  (is.integer(x) || is.numeric(x)) &&
-    all(is.finite(x[!is.na(x)])) &&
-    all(x[!is.na(x)] == floor(x[!is.na(x)]))
+# Check representation before coercion and before interpreting a count's domain.
+# R reserves -2^31 for NA_integer_. NaN is never a publisher's missing count.
+.sm_integer_issue <- function(x, allow_na = FALSE) {
+  if (!is.numeric(x) || !is.null(dim(x))) return("expected a numeric vector")
+  if (anyNA(x)) {
+    if (!allow_na || any(is.nan(x))) return("missing or non-finite value")
+    x <- x[!is.na(x)]
+  }
+  if (is.integer(x)) return(NULL)
+  if (any(!is.finite(x))) return("non-finite value")
+  if (any(abs(x) > .Machine$integer.max)) return("outside the integer range -2147483647 to 2147483647")
+  if (any(x != floor(x))) return("fractional value")
+  NULL
+}
+
+# Do not coerce an arbitrary object or print a whole input table in an error.
+.sm_integer_actual <- function(x) {
+  if (!length(x)) return("<empty>")
+  if (length(x) != 1L || !is.null(dim(x)) || !is.atomic(x) || is.object(x)) {
+    return(paste0("<", typeof(x), ", length ", length(x), ">"))
+  }
+  value <- as.character(x)
+  if (is.na(value)) "NA" else if (!nzchar(value)) "<blank>" else value
+}
+
+.sm_integer_scalar_issue <- function(x, minimum = 1L) {
+  if (length(x) != 1L) return("expected a single value")
+  issue <- .sm_integer_issue(x)
+  if (!is.null(issue)) return(issue)
+  if (x < minimum) return(paste0("minimum is ", minimum))
+  NULL
 }

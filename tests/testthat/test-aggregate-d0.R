@@ -271,3 +271,51 @@ test_that("aggregate D0 does not leak internal aggregate metadata columns", {
   expect_s3_class(out, "sitemix_estimates")
   expect_true(validate.sitemix_estimates(out))
 })
+
+test_that("replacing several published labels warns once and retains all rows", {
+  d <- aggregate_d0_long()
+  d$indicator <- c("x", "y", "x")
+  warn <- expect_warning(
+    ans <- sm_estimate_from_aggregates(d, "binomial", indicator = "x"),
+    class = "sitemix_warning_indicator_override"
+  )
+  expect_s3_class(warn, "sitemix_warning")
+  expect_setequal(warn$actual, c("x", "y"))
+  expect_match(warn$fix, "Filter")
+  expect_identical(ans$indicator, rep("x", 3L))
+  expect_identical(ans$site_id, d$site_id)
+  only_x <- d[d$indicator == "x", ]
+  expect_no_warning(kept <- sm_estimate_from_aggregates(only_x, "binomial", indicator = "x"))
+  expect_identical(kept$site_id, c("S1", "S3"))
+  expect_no_warning(sm_estimate_from_aggregates(only_x, "binomial", indicator = "new_label"))
+})
+
+test_that("D0 selects an exact wide suffix and labels only long rows", {
+  d <- data.frame(site_id = "S", year = 2024L, n_jt = 10L, c_jt_frpm = 4L)
+  two <- transform(d, c_jt_snap = 7L)
+  long <- data.frame(site_id = "S", year = 2024L, n_jt = 10L, c_jt = 4L)
+  for (estimate in list(sm_estimate_from_aggregates, function(...) sm_estimate(..., from_aggregates = TRUE))) {
+    for (bad in list("snap", 123, "", NA_character_, matrix("frpm"))) {
+      err <- rlang::catch_cnd(estimate(d, "binomial", indicator = bad))
+      expect_s3_class(err, "sitemix_error_invalid_indicator")
+      expect_true(nzchar(err$fix))
+    }
+    expect_error(estimate(long, "binomial", indicator = 1), class = "sitemix_error_invalid_indicator")
+    expect_error(
+      estimate(transform(long, indicator = "frpm"), "binomial", indicators = "snap"),
+      class = "sitemix_error_invalid_indicators"
+    )
+    expect_error(
+      estimate(two, "binomial", indicator = "frpm", indicators = "snap"),
+      class = "sitemix_error_invalid_indicators"
+    )
+    expect_identical(estimate(d, "binomial", indicator = "frpm"), estimate(d, "binomial"))
+    picked <- estimate(two, "binomial", indicator = "snap")
+    expect_identical(picked, estimate(two, "binomial", indicators = "snap"))
+    expect_identical(picked$indicator, "snap")
+    expect_equal(picked$theta_raw, .7)
+    separate <- transform(two, n_jt = NULL, n_jt_frpm = 5L, n_jt_snap = 20L)
+    expect_equal(estimate(separate, "binomial", indicator = "snap")$theta_raw, .35)
+    expect_identical(estimate(long, "binomial", indicator = "rate")$indicator, "rate")
+  }
+})

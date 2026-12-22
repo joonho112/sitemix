@@ -21,7 +21,7 @@
   anscombe = FALSE,
   suppression = "drop",
   suppression_col = NULL,
-  suppression_flag_value = "",
+  suppression_flag_value = NULL,
   suppression_when = NULL,
   suppressed_theta_hat = 0.5,
   suppression_sensitivity_acknowledge = FALSE,
@@ -48,6 +48,7 @@
   framing <- .sm_validate_aggregate_framing_arg(framing)
 
   aggregate <- .sm_prepare_aggregate_input(
+    estimation_case = "D0",
     data = data,
     id_cols = id_cols,
     indicator = indicator,
@@ -76,13 +77,12 @@
       fix = "Use a single indicator for D0, or use the multivariate aggregate path for D1 working-independence."
     )
   }
-  if (any(!is.na(aggregate$subgroup)) ||
-      (!is.na(framing) && !identical(framing, "subgroup_as_site"))) {
+  if (!is.na(framing) && !identical(framing, "subgroup_as_site")) {
     .sm_abort_aggregate(
-      "Direct D0 aggregate estimation does not pivot raw subgroup rows.",
+      "Direct D0 aggregate estimation requires site-level framing.",
       class = "sitemix_error_invalid_framing",
       expected = "already-pivoted subgroup-as-site rows or no subgroup framing",
-      actual = if (any(!is.na(aggregate$subgroup))) "subgroup rows present" else framing,
+      actual = framing,
       fix = "Use `sm_pivot_subgroups_to_sites()` before D0 estimation, or use `framing = NA`."
     )
   }
@@ -293,7 +293,7 @@
     "none"
   }
   validate.sitemix_estimates(out)
-  out
+  .sm_record_design(out, fpc, bias_correction, anscombe, boundary_method)
 }
 
 .sm_suppressed_operational_n <- function(

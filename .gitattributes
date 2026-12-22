@@ -1,5 +1,5 @@
 # Force LF line endings on every platform so fixture checksums
-# (tools::md5sum / sha256sum in tests/testthat/test-test-architecture.R)
+# (tools::md5sum / sha256sum in tools/ci/tests/test-test-architecture.R)
 # stay identical on Windows, macOS, and Linux CI checkouts.
 * text=auto eol=lf
 

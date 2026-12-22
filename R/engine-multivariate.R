@@ -119,12 +119,14 @@
     }
   }
 
-  .sm_bind_sitemix_rows(
+  out <- .sm_bind_sitemix_rows(
     rows,
     description = description,
     family = "multivariate",
     sitemix_role = "summary_uncertainty"
   )
+  attr(out, "student_counts") <- attr(counts, "student_counts", exact = TRUE)
+  .sm_record_design(out, fpc, bias_correction, anscombe, boundary_method)
 }
 
 .sm_multivariate_scalar_raw <- function(

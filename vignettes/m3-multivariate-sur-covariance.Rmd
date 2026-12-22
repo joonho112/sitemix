@@ -1,13 +1,12 @@
 ---
 title: "Covariance for overlapping binary indicators"
 author: "JoonHo Lee (jlee296@ua.edu)"
-date: "2026-07-12"
 abstract: >
-  Derives the covariance of binary proportions measured on the
-  same students and explains how sitemix estimates it from marginal
-  and joint counts. Distinguishes the raw-scale matrix from scalar
-  transformed estimates, with finite-population corrections and
-  matrix checks illustrated on simulated data.
+  Six of ten students meet one criterion and four meet another. How
+  precisely can we estimate the difference between the two proportions?
+  We show why the answer depends on how many students meet both criteria,
+  derive the covariance under two sampling designs, and check the
+  calculations against student records and counts.
 output:
   rmarkdown::html_vignette:
     toc: true
@@ -22,141 +21,198 @@ bibliography: references.bib
 csl: apa.csl
 ---
 
-```{r setup, include = FALSE, error = FALSE}
+```{r setup, include = FALSE, error = FALSE, purl = FALSE}
 knitr::opts_chunk$set(
   echo = TRUE, results = "markup", comment = "#>", collapse = TRUE,
   message = FALSE, warning = FALSE, error = FALSE,
-  fig.width = 7, fig.height = 4.5, fig.retina = 2, dpi = 144,
-  fig.align = "center", out.width = "100%"
+  fig.width = 7, fig.height = 4.5, dpi = 125,
+  fig.retina = if (identical(Sys.getenv("IN_PKGDOWN"), "true")) 2 else 1,
+  fig.align = "center", out.width = "100%",
+  eval = rlang::is_installed(c("dplyr (>= 1.1.1)", "ggplot2 (>= 3.4.0)"))
 )
-options(warn = 2)
-set.seed(
-  1L, kind = "Mersenne-Twister", normal.kind = "Inversion",
-  sample.kind = "Rejection"
-)
-library(sitemix)
 ```
 
 # Joint uncertainty for binary proportions
 
-Scenario B estimates several binary proportions for each site-year, such
-as participation in FRPM, SNAP, WIC, and TANF. A student can contribute to
-more than one indicator. Joint counts describe how the indicators vary
-together and determine the off-diagonal entries of their estimated
-covariance matrix.
+Suppose six of ten students at a site are eligible for free or
+reduced-price meals and four are enrolled in SNAP. The difference is
+20 percentage points. What is its standard error?
 
-With `family = "multivariate"` and `vjt = TRUE`, `sm_estimate()` returns
-this matrix in the `V` list-column. Each indicator row for the same
-site-year carries the same $K \times K$ `sm_vcov` object. The derivation
-below first assumes independent observations across students; sampling
-without replacement from a fixed population is considered afterward.
+Consider two possibilities. If two students meet both criteria, two
+others meet neither. If no one meets both, every student meets exactly
+one. The two proportions are the same in either case. Yet in the second
+case, knowing a student's eligibility tells us exactly how that student
+is classified on the other indicator in this sample.
 
-The example uses `prek_sim`, a simulated 50-site pre-kindergarten panel
-included in the package (see `?prek_sim`). Its results describe the
-simulation, not real children, sites, or programs. Code runs offline
-with a fixed random seed.
+We will see that under independent sampling the estimated standard error
+of the difference is 23.7 percentage points in the first case and 31.0
+in the second. To understand why, we need the covariance of the two
+sample proportions.
 
 # 1. The observations and assumptions
 
-Within one site-year, let $y_i=(X_{i1},\ldots,X_{i K})^\top$ record the $K$
-binary indicators for student $i$. Assume the $n=n_{jt}$ student vectors
-are independent and identically distributed. Indicators within a vector
-may be dependent. Neither measuring them on the same students nor
-observing students positive on both indicators guarantees nonzero
-covariance.
+Consider the $n=n_{jt}$ students observed at site $j$ in year $t$. Let
+$X_{i,k}$ equal one if student $i$ meets criterion $k$ and zero otherwise.
+For example, $X_{i,1}$ might record meal eligibility and $X_{i,2}$
+enrollment in SNAP. We can also include enrollment in WIC or TANF.
+For $K$ indicators, write $y_i=(X_{i,1},\ldots,X_{i,K})^\top$.
 
-Marginal counts and joint counts must refer to the same retained students.
-A joint count $C_{jt,kk'}$ counts students positive on both $k$ and $k'$.
-Knowing only the two marginal counts does not determine that joint count;
-equal denominators alone do not establish that the observations were
-paired. The independent-marginal aggregate calculation is discussed in
+We first assume the $n$ student vectors are independent and identically
+distributed. The outcomes for a given student may be dependent. Later
+we consider a simple random sample drawn without replacement.
+
+We need both the number of students meeting each criterion and the
+number meeting each pair of criteria. All counts must describe the
+same students. Two published totals can have equal denominators even
+when they refer to different students. If only marginal counts are
+available, see
 [Sampling uncertainty from published aggregates](m5-aggregate-engines.html).
 
 # 2. Covariance of the sample proportions
 
-The site-year subscripts are suppressed below except where they identify
-the sample size or counts.
+Within a site and year, let $\pi_k$ be the probability that a student
+meets criterion $k$ and $\pi_{kk'}$ the probability that the student
+meets both $k$ and $k'$. Denote the corresponding counts by $C_k$ and
+$C_{kk'}$. The sample proportions are $\hat\pi_k=C_k/n$ and
+$\hat\pi_{kk'}=C_{kk'}/n$.
 
-| Symbol | Meaning |
-|:-------|:--------|
-| $K$ | Number of binary indicators, `length(indicators)` |
-| $\pi_k$, $\pi_{kk'}$ | Population probabilities of indicator $k$ and of both $k$ and $k'$ |
-| $\hat\pi_k$ | Sample proportion, returned as `theta_raw` |
-| $\hat\pi_{kk'}=C_{jt,kk'}/n$ | Sample joint proportion; `p_xy` in the example |
-| $Q$ | Sum of centered student-vector cross-products |
-| $\widehat V=\Sigma_{jt}$ | Estimated covariance matrix of the sample proportions, `V[[i]]$matrix` |
-
-For a single student, $X_{i k}X_{i k'}$ is one exactly when both indicators
-are positive, so its expectation is $\pi_{kk'}$. Independence across
-students eliminates cross-student covariance terms in the covariance of
-the sample means. Thus,
+The product $X_{i,k}X_{i,k'}$ is one precisely when the student meets
+both criteria. Its expectation is $\pi_{kk'}$. Thus the covariance
+between the two indicators for one student is
+$\pi_{kk'}-\pi_k\pi_{k'}$. For the sample proportions, we sum over
+all pairs of students and divide by $n^2$. Independence across
+students leaves only the $n$ terms for which $i=i'$,
 
 $$
-\boxed{
+\begin{aligned}
 \operatorname{Cov}(\hat\pi_k,\hat\pi_{k'})
-\;=\; \frac{\pi_{kk'} - \pi_k\pi_{k'}}{n_{jt}},
-}
+&=\frac{1}{n^2}\sum_{i=1}^n\sum_{i'=1}^n
+\operatorname{Cov}(X_{i,k},X_{i',k'})\\
+&=\frac{\pi_{kk'}-\pi_k\pi_{k'}}{n}.
+\end{aligned}
 \tag{M3.1}
 $$
 
-The covariance is positive, zero, or negative according to whether
-$\pi_{kk'}$ is above, equal to, or below $\pi_k\pi_{k'}$. For example,
-$\pi_k=\pi_{k'}=1/2$ and $\pi_{kk'}=1/4$ give zero covariance even though
-some students are positive on both indicators. Taking $k=k'$ recovers
-the familiar variance $\pi_k(1-\pi_k)/n$ of a binomial proportion.
+The covariance is positive when the joint probability exceeds the
+product of the two marginal probabilities and negative when it falls
+below that product. Overlap alone does not establish the sign. For
+example, $\pi_k=\pi_{k'}=1/2$ and $\pi_{kk'}=1/4$ give zero covariance.
+Taking $k=k'$ recovers the binomial variance $\pi_k(1-\pi_k)/n$.
+
+For the difference in the opening example, subtract twice the
+covariance from the sum of the variances,
+
+$$
+\operatorname{Var}(\hat\pi_1-\hat\pi_2)=
+\operatorname{Var}(\hat\pi_1)+\operatorname{Var}(\hat\pi_2)-
+2\operatorname{Cov}(\hat\pi_1,\hat\pi_2).
+$$
+
+At fixed marginal probabilities, more overlap increases the covariance
+and reduces the variance of the difference.
 
 # 3. Estimating the matrix and its relation to SUR
 
-The seemingly unrelated regressions (SUR) method of Zellner uses generalized
-least squares to estimate a system of regression equations, allowing
-dependence between their disturbances [@zellner_1962]. Here each outcome
-can be viewed as an equation with an intercept alone, and the estimated
-intercepts are the sample proportions. Equation (M3.1) follows directly
-from the covariance of those sample means. This connection explains the
-package's `vcov_method = "sur"` label; the following formulas specify the
-particular covariance estimates used by `sitemix`.
+Substitute the observed proportions in (M3.1). For our ten students
+the two estimated variances are both $0.6(0.4)/10=0.024$. With two
+students in both groups the estimated covariance is
+$(0.2-0.6\times0.4)/10=-0.004$. With no overlap it is
+$(0-0.6\times0.4)/10=-0.024$. The variance of the difference is then $0.024+0.024-2(-0.004)=0.056$ with two
+students in both groups and $0.024+0.024-2(-0.024)=0.096$ with none. With six
+and four students in the two groups, the overlap can be any whole number from
+zero to four. We repeat the calculation for each.
 
-Replacing the unknown probabilities in (M3.1) with empirical proportions
-gives
+```{r overlap, fig.height = 3.2, fig.alt = "Standard error of the difference against the number of students in both groups. It falls from 31.0 points with no overlap to 27.6, 23.7, 19.0 and 12.6 points with four. A dashed line at 21.9 marks a covariance of zero."}
+library(sitemix)
+library(dplyr)
+library(ggplot2)
+
+overlap <- tibble(both = 0:4) |>
+  mutate(
+    covariance = (both / 10 - 0.6 * 0.4) / 10,
+    se_difference = 100 * sqrt(0.024 + 0.024 - 2 * covariance)
+  )
+overlap
+
+ggplot(overlap, aes(x = both, y = se_difference)) +
+  geom_hline(yintercept = 100 * sqrt(0.024 + 0.024), linetype = "dashed") +
+  geom_point(size = 3, colour = "#0072B2") +
+  geom_text(aes(label = sprintf("%.1f", se_difference)), nudge_x = 0.2) +
+  expand_limits(y = 0) +
+  labs(
+    x = "Students in both groups",
+    y = "SE of the difference\n(percentage points)"
+  ) +
+  theme_minimal()
+```
+
+The two proportions stay at 60% and 40% throughout, yet the SE of their
+difference falls from 31.0 to 12.6 percentage points. The dashed line, at 21.9,
+is the answer we would get by treating the two proportions as uncorrelated. It
+is too small if the overlap is zero, one or two students and too large if it is
+three or four.
+
+These are plug-in estimates under the independent sampling model.
+A zero joint count in a sample of ten need not imply that the two
+events are mutually exclusive in the population.
+
+For all $K$ indicators together, let $\bar y$ be the vector of sample
+proportions and $Q$ the sum of centered cross-products,
+
+$$
+Q=\sum_{i=1}^{n}(y_i-\bar y)(y_i-\bar y)^\top.
+$$
+
+Let $\widehat V$ denote the estimated covariance matrix of $\bar y$.
+Before adjustments for sampling without replacement or constant
+indicators, the default in `sitemix` is
 
 $$
 \widehat V_{\mathrm{plugin},kk'}
 =\frac{\hat\pi_{kk'}-\hat\pi_k\hat\pi_{k'}}{n},
 \qquad
-\widehat V_{\mathrm{plugin}}=\frac{Q}{n^2},
-\qquad
-Q=\sum_{i=1}^{n}(y_i-\bar y)(y_i-\bar y)^\top.
+\widehat V_{\mathrm{plugin}}=\frac{Q}{n^2}.
 $$
 
-This is the default matrix before a finite-population correction or
-boundary adjustment. It uses $n$ to estimate the covariance of an
-individual student vector, then divides by $n$ again to estimate the
-covariance of the sample proportions. It is a plug-in estimate, with
-expectation $(n-1)/n$ times the population covariance in (M3.1).
+The first division by $n$ estimates the covariance matrix for one
+student. The second gives the covariance matrix for the sample means.
+Since we center the observations at their sample means, the expectation
+of this matrix is $(n-1)/n$ times the covariance matrix in (M3.1).
 
-For $n>1$, `bias_correction = "binomial_bc"` instead gives
-$\widehat V_{\mathrm{bc}}=Q/[n(n-1)]$. In this intercept-only setting,
-$Q/(n-1)$ is the unbiased residual covariance estimate, and another
-division by $n$ estimates the covariance of the sample means. The
-degrees-of-freedom argument here concerns an estimated mean in each
-equation; a general SUR regression can have additional, differing
-regressors. The name SUR alone does not specify the package's denominator.
+For $n>1$ we can use $Q/(n-1)$ to estimate the individual covariance
+matrix without bias. Dividing by $n$ gives
+$\widehat V_{\mathrm{bc}}=Q/[n(n-1)]$ for the sample means. Set
+`bias_correction = "binomial_bc"` to use this calculation.
 
-These formulas apply to the empirical covariance before the Wilson
-boundary surrogate. That option can replace a constant indicator's zero
-diagonal, as described below. The returned Scenario B matrix is on the
-raw proportion scale, with `vcov_scale = "raw"`, and its diagonal matches
-`se_raw^2`. The row's `theta_hat` and `se` use the selected scalar
-transformation, which is arcsine by default. Matrix entries therefore
-describe uncertainty in `theta_raw`, rather than in those transformed
-estimates [@lee_2026_sitemix].
+Why does the output say `vcov_method = "sur"`? In seemingly unrelated
+regressions (SUR), disturbances in different equations may be correlated
+for the same observational unit. Zellner used generalized least squares
+to estimate the equations jointly [@zellner_1962, pp. 349–350].
+Here we can write one equation per indicator, each with an intercept
+alone. The estimated intercepts are the sample proportions and the
+residuals for student $i$ are $y_i-\bar y$. This explains the connection
+to SUR.
+
+With the same students and only an intercept in each equation, a
+within-student covariance matrix with an inverse gives the same intercepts
+under generalized and ordinary least squares. Multiplying the joint
+normal equations by that covariance matrix leaves the mean residual
+in each equation equal to zero. The package computes the covariance
+directly from the counts, so it can also handle a singular matrix.
+The choice between $n$ and $n-1$ for the residual covariance is specific
+to the estimators above. In a general SUR model the regressors can
+differ across equations.
 
 # 4. Sampling without replacement
 
-Supplying `fpc = N` assumes a simple random sample without replacement
-(SRSWOR) of the same $n$ students for all indicators from a fixed population
-of size $N\ge n$. The population size must refer to that site-year and
-sampling frame. Define
+Suppose instead that we want to describe a fixed roster of $N$ students
+at a given site in a given year. We select the same $n$ students for all
+indicators by simple random sampling without replacement. Supply the
+size of that roster in `fpc = N`, with $N\ge n$.
+
+For one binary indicator the count has a hypergeometric distribution.
+The variance of its sample proportion equals the binomial variance
+evaluated at the population proportion times
 
 $$
 q=\begin{cases}
@@ -165,14 +221,22 @@ q=\begin{cases}
 \end{cases}
 $$
 
-For a binary count, the hypergeometric variance uses this factor relative
-to the binomial population variance; see the Details section of
+See @cochran_1977 [pp. 51–52] and the Details section of
 [R's hypergeometric documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Hypergeometric.html).
-The corresponding factor applies to cross-covariances when the indicator
-vectors are sampled jointly. Substituting sample proportions gives the
-plug-in matrix. Using the sample covariance $Q/(n-1)$ instead gives the
-design-unbiased estimate for $n>1$. Before boundary replacement, the
-implemented matrices are
+To see why the same factor applies to covariances, let $\Sigma_N$
+denote the covariance of the indicator vector for one student drawn
+uniformly from the roster, with denominator $N$. For $N>1$, knowing
+the first draw removes that student's vector from the total available
+for the second. The covariance between two distinct draws is therefore
+$-\Sigma_N/(N-1)$. In the covariance of the sample means we have $n$
+terms for the same draw and $n(n-1)$ for distinct draws. Dividing their
+sum by $n^2$ gives $q\Sigma_N/n$.
+
+To estimate this quantity, we can substitute $Q/n$ for $\Sigma_N$.
+Alternatively, $Q/(n-1)$ estimates the finite population covariance
+defined with denominator $N-1$, which is $N\Sigma_N/(N-1)$. Changing
+the denominator changes the finite population correction. Before
+any adjustment for constant indicators, the two estimates are
 
 $$
 \widehat V_{\mathrm{plugin}}=qQ/n^2,\qquad
@@ -184,215 +248,286 @@ $$
 \tag{M3.2}
 $$
 
-The second rule is selected by `bias_correction = "binomial_bc"`.
-Relative to each rule's no-FPC matrix, the applied variance multipliers
-are $q$ for the plug-in rule and $1-n/N$ for `binomial_bc`. Thus multiplying
-the bias-corrected no-FPC matrix by $q$ would give a different result.
-[Sampling uncertainty in site-level proportions](m1-statistical-foundations.html) develops the distinction for a single
-binary indicator.
+The first uses $q$ times the uncorrected plug-in estimate. The second
+uses $1-n/N$ times $Q/[n(n-1)]$. For $n>1$ this second estimate is
+unbiased under the sampling design. It is the calculation selected by
+`bias_correction = "binomial_bc"`. For the choice of population, see
+[Sampling uncertainty in site-level proportions](m1-statistical-foundations.html).
+For the two scalar multipliers, see
+[Binomial standard errors and transformations](m2-scalar-se-binomial.html).
 
-Each multiplier applies to the whole empirical matrix, including the
-off-diagonal entries. A nonnegative multiplier preserves symmetry and
-positive semidefiniteness. A positive multiplier also preserves
-correlations wherever both variances are positive. At the census $N=n$,
-all matrix entries and standard errors are zero, and correlations are
-undefined. The explicit census branch includes $N=n=1$; otherwise the
-`binomial_bc` matrix requires $n>1$.
+Each factor multiplies the entire empirical matrix. A positive factor
+leaves correlations unchanged wherever both variances are positive.
+At a census ($N=n$), the sampling variances, covariances and standard
+errors are zero and correlations are undefined. The census rule
+includes $N=n=1$. Otherwise, the corrected matrix requires $n>1$.
 
-For a constant observed indicator, empirical cross-covariances and the
-empirical diagonal are zero. The default `boundary_method = "wilson_floor"`
-can replace that diagonal with a positive Wilson surrogate, multiplied by
-$q$ when FPC is supplied. Even if `binomial_bc` is requested, a boundary
-surrogate uses $q$, while interior entries use the selected matrix rule.
-At a census, $q=0$ makes this surrogate zero as well. Off-diagonal entries
-remain zero for a constant indicator. These substituted diagonals are
-regularized uncertainty estimates, so the design-unbiased interpretation
-of the empirical formula does not extend to them. Agresti--Coull boundary
-uncertainty is not supported with `vjt = TRUE`.
+A constant indicator has zero empirical variance and zero covariance
+with every other indicator. By default, `boundary_method = "wilson_floor"`
+replaces its diagonal entry with the square of a Wilson-based standard
+error. With a finite population correction that variance is multiplied
+by $q$ even when `binomial_bc` applies to the interior entries. It too
+vanishes at a census. All cross-covariances for the constant indicator
+remain zero. The second estimator in (M3.2) is unbiased under the
+sampling design before this change. After the substitution, that
+property need no longer hold. Use `boundary_method = "none"` to keep
+the empirical zero or `vjt = FALSE` for Agresti–Coull uncertainty when
+a constant indicator is present.
 
 # 5. Joint information and feasible matrices
 
-Scenario B needs at least two binary indicators. With student rows,
-`sitemix` obtains the marginal and pairwise counts from the retained
-jointly observed vectors. With `from_counts = TRUE`, supply `n_jt`, one
-`c_jt_<indicator>` column per indicator, and every pairwise
-`c_jt_<first>_<second>` column in the order specified by `indicators`.
-Those columns are required even for `vjt = FALSE`.
+The calculation for overlapping binary indicators is called Scenario B
+in `sitemix`. With student records, request at least two indicators and
+set `family = "multivariate"`. Each student contributes one row. By
+default, `na_action = "drop_rows"` excludes a student from all the
+proportions in the call if any requested indicator is missing. Thus
+adding a third indicator can change the first two estimates. The
+original and complete counts for each site and year are in
+`attr(sm_diagnose(est, verbose = FALSE), "student_counts")`.
 
-For two indicators, the pairwise count must satisfy
+With counts, the question is whether a single set of student records
+could have produced all the reported totals. For two indicators, the
+overlap cannot exceed the smaller group. It must also be large enough
+that the number in either group is at most $n$. Thus
 
 $$
 \max(0,C_k+C_{k'}-n)\le C_{kk'}\le\min(C_k,C_{k'}).
 $$
 
-For three indicators, these pairwise bounds alone are insufficient. The
-package also checks that some integer count positive on all three
-indicators could produce the supplied marginals and pairs. Passing a
-positive-semidefinite check alone does not establish the existence of
-such a joint table.
+For six and four out of ten, any integer from zero through four is
+possible. The two counts we considered at the outset, zero and two,
+both satisfy this condition.
 
-| Input | Covariance support |
-|:------|:-------------------|
-| Jointly observed student rows | Two or more indicators |
-| Marginal and pairwise counts, $K=2$ or $K=3$ | Supported after the count-feasibility checks |
-| Marginal and pairwise counts, $K\ge4$ | Accepted for scalar output with `vjt = FALSE`; covariance output requires student rows |
+With three indicators, checking each pair separately is insufficient.
+Suppose five of the ten students meet each criterion and all three
+joint counts are zero. Any two groups could be disjoint, but three
+disjoint groups of five would require fifteen students. When we request
+a matrix with `vjt = TRUE`, the package checks whether some integer
+number of students could meet all three criteria while preserving every
+reported count. With `vjt = FALSE` it checks the bounds for each pair
+and skips this last check. A successful calculation of the individual
+proportions therefore tells us little about whether all three joint
+counts can hold simultaneously.
 
-For $K\ge4$, the package does not verify full joint feasibility from
-pairwise counts alone and rejects that input when `vjt = TRUE` with
-`sitemix_error_input_indicator_count`. The counts may be feasible; the
-error describes the limit of the available verification.
+| Data available | When can we request a covariance matrix? |
+|:---------------|:---------------------------------------|
+| Outcomes recorded together for each student | For any $K\ge2$ |
+| Marginal and joint counts for two indicators | When the overlap satisfies the pairwise bounds |
+| Marginal and joint counts for three indicators | When a common table also exists for all three |
+| Marginal and joint counts for four or more indicators | Supply the student records for a matrix. Counts alone allow `vjt = FALSE`. |
 
-For observed vectors, $Q$ is a sum of outer products and is positive
-semidefinite (PSD), meaning $a^\top Q a\ge0$ for every vector $a$. Feasible
-joint counts yield the same construction. Degenerate data can give a
-singular matrix and remain valid. Nonnegative whole-matrix scaling and
-the nonnegative Wilson diagonal addition preserve PSD. Numerical
-roundoff is checked with a tolerance proportional to matrix scale, plus
-a machine-range term. Scenario B records `psd_repair = "none"` because it
-does not project or otherwise repair the matrix.
+For four or more indicators the package does not check whether the
+supplied counts admit a common table. Requesting a matrix from such
+counts raises `sitemix_error_input_indicator_count` even if a common
+table happens to exist.
+
+## Naming the count columns
+
+For `sm_estimate_from_counts()`, supply `n_jt`, one `c_jt_<indicator>`
+for each marginal count and one `c_jt_<first>_<second>` for each pair.
+Use the order in `indicators`. For example, `indicators = c("r", "s")`
+requires `c_jt_r_s` even when `vjt = FALSE`. If `c_jt_s_r` is also
+present, the two columns must agree in every row.
+
+Two different counts can have the same column name. For example,
+`c_jt_a_b` can denote the marginal for `a_b` or the joint count for
+`a` and `b`. The pairs (`a`, `b_c`) and (`a_b`, `c`) both give
+`c_jt_a_b_c`. Such ambiguities raise `sitemix_error_input_columns`.
+Rename the indicators and regenerate the counts from the original
+records, or use the student records directly. Version 0.3.1 could
+silently confuse these counts. If a previous analysis used ambiguous
+names, recompute both the proportions and the matrix from the source.
+
+## Why a singular matrix can be valid
+
+For any vector of weights $a$ the quantity
+$a^\top Q a=\sum_i[a^\top(y_i-\bar y)]^2$ is nonnegative. Thus
+$Q$ is positive semidefinite (PSD) and may have a zero eigenvalue.
+For instance, if every student meets exactly one of two criteria,
+the sum of the two indicators is constant. The estimated variance of
+that sum is zero when both groups are represented, even though the
+estimated variance of each proportion is positive.
+
+Feasible counts give the same $Q$ as the underlying records.
+Multiplication by a nonnegative constant and the addition of
+nonnegative Wilson variances to zero diagonal entries preserve positive
+semidefiniteness. The package allows for roundoff using a tolerance
+proportional to the size of the eigenvalues plus a small term for the
+limits of machine arithmetic. It records `psd_repair = "none"` because
+it leaves the resulting matrix as calculated.
 
 # 6. Reading and checking the returned covariance
 
-Use `as.matrix(V[[i]])` to obtain the numeric matrix and
-`V[[i]]$indicator_order` to align its rows and columns with the estimates.
-For Scenario B, `vcov_method = "sur"`, `vcov_scale = "raw"`, and
-`diag_contract = "row_se_raw_squared"`. The numerical rank is recorded
-in `matrix_rank`; singularity alone does not make the matrix invalid.
+We now use `prek_sim`, a simulated panel of 50 pre-kindergarten sites
+included in the package (see `?prek_sim`). We can run these examples
+offline. The first comparison uses meal eligibility and SNAP enrollment
+in 2024, two of the indicators in the example of
+@lee_hooper_2026_sitemix. That article used `sitemix` 0.3.1. The
+calculations here use the current package [@lee_2026_sitemix].
 
-When FPC is supplied, `population_size`, `sampling_fraction`, and
-`sampling_design` describe the sampling assumption.
-`fpc_variance_multiplier` records the conventional $q$;
-`variance_multiplier_applied` records the factor used for the coordinate's
-rule. The latter can differ between an interior indicator and a Wilson
-boundary indicator. These FPC fields do not change `n_eff`.
+With `vjt = TRUE`, each row for the same site and year carries the
+same $K\times K$ covariance matrix in an `sm_vcov` object. For row
+`i`, extract the matrix with `as.matrix(est$V[[i]])`. Its rows and
+columns follow `est$V[[i]]$indicator_order`. We estimate it for S001 and then
+apply (M3.1) to the records ourselves.
 
-The `sitemix_estimates` validator checks the matrix and its recorded
-settings against all rows in the site-year group, including the common
-denominator, indicator order, scalar corrections, and boundary rules.
-For the full list of `sm_vcov` fields, including methods used by other
-scenarios, see `?sm_vcov`.
+```{r covariance-by-hand}
+s001 <- prek_sim |>
+  filter(year == 2024, site_id == "S001")
 
-The following example reconstructs the estimated cross-covariance for the
-first site's 2024 data. Its `p_xy`, `p_x`, and `p_y` are empirical
-proportions, so the comparison checks the plug-in estimate of M3.1.
-The subsequent checks examine PSD and the recorded output settings.
+est <- s001 |>
+  sm_estimate(
+    family = "multivariate", indicators = c("frpm", "snap"), vjt = TRUE
+  )
+as.matrix(est$V[[1]])
 
-```{r invariants}
-data(prek_sim, package = "sitemix")
-est <- sm_estimate(
-  subset(prek_sim, year == 2024),
-  family = "multivariate",
-  indicators = c("frpm", "snap"),
-  vjt = TRUE
-)
-V1 <- as.matrix(est$V[[1L]])
-
-# Reconstruct the empirical plug-in cross-covariance
-slice <- subset(prek_sim, year == 2024 & site_id == est$site_id[1L])
-n <- nrow(slice)
-p_x <- mean(slice$frpm)
-p_y <- mean(slice$snap)
-p_xy <- mean(slice$frpm * slice$snap)
-manual_sigma <- (p_xy - p_x * p_y) / n
-stopifnot(all.equal(V1[1, 2], manual_sigma, tolerance = 1e-10))
-
-# Check PSD using the matrix-scale tolerance
-eig_V1 <- eigen(V1, symmetric = TRUE, only.values = TRUE)$values
-tol_V1 <- 64 * nrow(V1) * .Machine$double.eps * max(abs(eig_V1)) +
-  64 * nrow(V1) * .Machine$double.xmin
-stopifnot(min(eig_V1) >= -tol_V1)
-
-# Check the method, scales, and diagonal relation recorded in the output
-stopifnot(est$V[[1L]]$vcov_method == "sur")
-stopifnot(est$V[[1L]]$vcov_scale == "raw")
-stopifnot(est$V[[1L]]$diag_contract == "row_se_raw_squared")
-stopifnot(est$estimate_scale[[1L]] == "arcsine")
-stopifnot(est$V[[1L]]$psd_repair == "none")
+s001 |>
+  summarise(
+    n = n(),
+    in_both = sum(frpm * snap),
+    covariance = (mean(frpm * snap) - mean(frpm) * mean(snap)) / n
+  )
 ```
 
-The first check compares two ways to calculate the same sample estimate,
-with tolerance `1e-10`. It does not compare the estimate with unknown
-population probabilities. The PSD check permits only the small negative
-eigenvalues allowed by the matrix-scale tolerance. The final checks confirm
-that the matrix describes raw proportions even though the scalar output
-uses the default arcsine transformation.
+At S001 one of nine students was eligible for meals and two were
+enrolled in SNAP. No student met both criteria. The estimated
+covariance is therefore $(0-(1/9)(2/9))/9=-2/729$, or about
+$-0.00274$, as in the matrix.
+
+The entry `est$V[[1]]$vcov_scale` is `"raw"`, which tells us to pair this matrix
+with `theta_raw`. In contrast, `theta_hat` and `se` use the scale given
+in `estimate_scale`, here `"arcsine"`. Which of the two SEs matches the diagonal?
 
 ```{r raw-diagonal}
-first_site <- subset(est, site_id == est$site_id[1L])
-first_site <- first_site[match(est$V[[1L]]$indicator_order,
-                               first_site$indicator), ]
-stopifnot(all.equal(unname(diag(V1)), first_site$se_raw^2,
-                    tolerance = 1e-10))
-data.frame(
-  indicator = first_site$indicator,
-  matrix_variance_raw = unname(diag(V1)),
-  scalar_variance_raw = first_site$se_raw^2,
-  scalar_variance_arcsine = first_site$se^2
-)
+est |>
+  mutate(
+    matrix_diagonal = diag(as.matrix(V[[1]])),
+    raw_variance = se_raw^2,
+    arcsine_variance = se^2
+  ) |>
+  select(indicator, matrix_diagonal, raw_variance, arcsine_variance)
 ```
 
-The two raw-variance columns match, including any boundary surrogate used
-by Scenario B. The arcsine variances describe uncertainty on a different
-scale and should not be substituted for the raw diagonal.
+The diagonal entries are about 0.01097 and 0.01920. They equal
+`se_raw^2`, the relation recorded as
+`diag_contract = "row_se_raw_squared"`. The two arcsine variances
+are both $1/(4\times9)=1/36$ because the denominator is the same.
+Substituting either arcsine variance into the raw matrix would mix
+scales.
 
-## Check both finite-population rules
+The package checks that the matrix agrees with the denominator,
+indicator order, corrections and boundary rules for all the estimates
+at the site in that year. For overlapping indicators, `matrix_rank` is
+the numerical rank, zero at a census. For mutually exclusive categories
+this field records the rank implied by the observed categories before
+the census correction. See `?sm_vcov` for the remaining fields.
 
-For a numerical comparison, suppose the same first-site sample was drawn
-without replacement from a population twice its sample size. This
-population size is an example assumption, not information in `prek_sim`.
-Both observed proportions in this slice are interior, so no boundary
-diagonal is replaced.
+## Two finite-population rules
+
+Suppose we drew the nine students at S001 without replacement from
+a roster of 18. We chose this population size for illustration.
+Both observed proportions are strictly between zero and one, so
+(M3.2) applies to every entry of the matrix.
 
 ```{r finite-population-matrix}
-N <- 2 * n
-finite_plugin <- sm_estimate(
-  slice, family = "multivariate", indicators = c("frpm", "snap"),
-  fpc = N, vjt = TRUE
-)
-finite_bc <- sm_estimate(
-  slice, family = "multivariate", indicators = c("frpm", "snap"),
-  bias_correction = "binomial_bc", fpc = N, vjt = TRUE
-)
-q <- (N - n) / (N - 1)
-expected_bc <- V1 * n / (n - 1) * (1 - n / N)
-stopifnot(all.equal(as.matrix(finite_plugin$V[[1L]]), V1 * q,
-                    tolerance = 1e-10))
-stopifnot(all.equal(as.matrix(finite_bc$V[[1L]]), expected_bc,
-                    tolerance = 1e-10))
-data.frame(
-  rule = c("plugin", "binomial_bc"),
-  fpc_variance_multiplier = c(
-    finite_plugin$V[[1L]]$fpc_variance_multiplier[1L],
-    finite_bc$V[[1L]]$fpc_variance_multiplier[1L]
-  ),
-  variance_multiplier_applied = c(
-    finite_plugin$V[[1L]]$variance_multiplier_applied[1L],
-    finite_bc$V[[1L]]$variance_multiplier_applied[1L]
+plug_in <- s001 |>
+  sm_estimate(
+    family = "multivariate", indicators = c("frpm", "snap"),
+    fpc = 18, vjt = TRUE
   )
-)
+corrected <- s001 |>
+  sm_estimate(
+    family = "multivariate", indicators = c("frpm", "snap"),
+    fpc = 18, bias_correction = "binomial_bc", vjt = TRUE
+  )
 
-census <- sm_estimate(
-  slice, family = "multivariate", indicators = c("frpm", "snap"),
-  fpc = n, vjt = TRUE
-)
-stopifnot(all(as.matrix(census$V[[1L]]) == 0),
-          all(census$se_raw == 0), all(census$se == 0))
+bind_rows("plug-in" = plug_in, "n - 1" = corrected, .id = "variance") |>
+  mutate(
+    covariance = as.matrix(V[[1]])["frpm", "snap"],
+    .by = variance
+  ) |>
+  distinct(
+    variance, covariance, fpc_variance_multiplier, variance_multiplier_applied
+  )
 ```
 
-The matrix comparisons include every off-diagonal entry. The displayed
-FPC fields distinguish the conventional factor from the factor actually
-used with `binomial_bc`. The final call treats the observed students as
-the entire population and returns zero sampling uncertainty for that
-population mean.
+Both rows show the same conventional factor $q=9/17$ in
+`fpc_variance_multiplier`. The factor in `variance_multiplier_applied`
+is $9/17$ for the plug-in estimate and $1/2$ for the corrected estimate.
+Starting with the first matrix in this section, the plug-in rule multiplies
+every entry by $9/17$. The other rule multiplies by $9/8$ to account for
+estimating the means and then by $1/2$ for sampling without replacement. The
+covariance moves with the variances, from $-0.00274$ to $-0.00145$ and
+$-0.00154$.
+
+The fields `population_size`, `sampling_fraction` and `sampling_design`
+describe the assumed design. Neither multiplier changes `n_eff`.
+If the nine students themselves constitute the entire population of
+interest, `fpc = 9` gives a zero matrix and zero standard errors
+on both scales.
+
+## Joint counts with a constant indicator
+
+Return to the ten students in the opening example. Label the two
+criteria `r` and `s`, with six students meeting the first, four meeting
+the second and two meeting both. Add a third criterion `t` that no student meets.
+For this sample both joint counts involving `t` must be zero.
+
+```{r joint-counts, fig.height = 4.2, fig.alt = "Covariance matrix for r, s and t. The variances of r and s are 0.024 and their covariance is -0.004. The covariances of t are zero and its variance is 0.005."}
+joint <- tibble(
+  site_id = "S", year = 2024, n_jt = 10,
+  c_jt_r = 6, c_jt_s = 4, c_jt_t = 0,
+  c_jt_r_s = 2, c_jt_r_t = 0, c_jt_s_t = 0
+)
+
+overlapping <- joint |>
+  sm_estimate_from_counts(
+    family = "multivariate", indicators = c("r", "s", "t"), vjt = TRUE
+  )
+sm_plot_covariance(overlapping)
+```
+
+The first two diagonal entries are 0.024 and the covariance is
+$-0.004$, as we found above for two students in both groups. For `t` the two
+off-diagonal entries are zero. Its diagonal entry is about 0.00501,
+the square of the Wilson-based raw SE of 0.07080. The raw estimate
+for `t` is still zero.
+
+Now suppose that these ten students were sampled without replacement
+from twenty. With `binomial_bc`, the first two variances and their
+covariance all acquire the factor $(10/9)(1-10/20)$. The variance
+for `t` instead receives just the factor $q=10/19$.
+
+```{r joint-counts-corrected}
+half_sampled <- joint |>
+  sm_estimate_from_counts(
+    family = "multivariate", indicators = c("r", "s", "t"),
+    fpc = 20, bias_correction = "binomial_bc", vjt = TRUE
+  )
+as.matrix(half_sampled$V[[1]])
+```
+
+The first two variances are now about 0.01333, their covariance
+is about $-0.00222$ and the last variance is about 0.00264. The
+distinction between the two multipliers matters even within a single
+matrix.
+
+For comparison, [Scenario C](m4-multinomial-simplex.html) takes
+the counts six, four and zero to describe mutually exclusive,
+exhaustive categories. The joint count for `r` and `s` must then be
+zero by definition. Under independent sampling the estimated
+covariance is $-0.024$, as we found above for no overlap.
+The empty category retains a zero row and column in that matrix,
+even when the separately reported Wilson SE is 0.07080.
 
 # 7. Where to go next
 
--   [Covariance for multinomial proportions](m4-multinomial-simplex.html) —
-    covariance for mutually exclusive, exhaustive categories.
--   [Sampling uncertainty from published aggregates](m5-aggregate-engines.html)
-    for the D1 working-independence variant of $V$.
--   [Analyzing overlapping indicators and mutually exclusive categories](a4-multivariate-multinomial.html)
-    for examples of reading binary and categorical estimates together
-    with their covariance matrices.
+The [applied comparison](a4-multivariate-multinomial.html) uses
+student records for several indicators and a categorical outcome.
+[Covariance for multinomial proportions](m4-multinomial-simplex.html)
+derives the consequences of requiring category shares to sum to one.
+If the joint counts are missing,
+[Sampling uncertainty from published aggregates](m5-aggregate-engines.html)
+explains what we assume by setting the covariances to zero.
 
 # References

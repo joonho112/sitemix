@@ -4,7 +4,7 @@
   row,
   indicators,
   count_cols = paste0("c_jt_", indicators),
-  pair_cols = .sm_pairwise_count_cols(indicators),
+  pair_cols = NULL,
   boundary_method = "wilson_floor",
   bias_correction = NULL,
   fpc = NULL,
@@ -17,6 +17,23 @@
       expected = "one-row data frame",
       actual = paste(class(row), collapse = "/"),
       fix = "Call the SUR helper one `(site_id, year)` count row at a time."
+    )
+  }
+  # A prepared row carries the columns in combn() order. Rebuilding their
+  # names from labels would collapse distinct pairs for underscored names.
+  if (is.null(pair_cols)) {
+    pair_cols <- attr(row, "pair_cols", exact = TRUE)
+    if (is.null(pair_cols)) pair_cols <- .sm_pairwise_count_cols(indicators)
+  }
+  labels <- attr(row, "indicator_order", exact = TRUE)
+  if ((!is.null(labels) && !identical(labels, indicators)) ||
+        anyDuplicated(c(count_cols, pair_cols))) {
+    .sm_abort_input(
+      "Count columns must identify distinct coordinates in indicator order.",
+      class = "sitemix_error_input_columns",
+      expected = indicators,
+      actual = c(count_cols, pair_cols),
+      fix = "Prepare counts in the requested order using distinct indicator names."
     )
   }
   .sm_require_columns(row, c("n_jt", count_cols, pair_cols))
@@ -378,7 +395,7 @@
 }
 
 .sm_validate_sur_n <- function(n) {
-  if (!.sm_is_integerish(n) || length(n) != 1L || is.na(n) || n <= 0) {
+  if (length(n) != 1L || !is.null(.sm_integer_issue(n)) || n <= 0) {
     .sm_abort_input(
       "`n` must be a positive integer count.",
       class = "sitemix_error_input_indicator_count",
@@ -391,7 +408,7 @@
 }
 
 .sm_validate_sur_count_vector <- function(counts, n, expected_length, column) {
-  if (!.sm_is_integerish(counts) || length(counts) != expected_length || anyNA(counts)) {
+  if (length(counts) != expected_length || !is.null(.sm_integer_issue(counts))) {
     .sm_abort_input(
       paste0("`", column, "` must contain integer-like counts with the expected length."),
       class = "sitemix_error_input_indicator_count",
@@ -400,7 +417,9 @@
       fix = "Check count extraction and indicator ordering."
     )
   }
-  counts <- as.integer(counts)
+  # Pair and triple feasibility bounds add several counts before subtracting
+  # their overlap. Keep the exact whole numbers in doubles for that arithmetic.
+  counts <- as.double(counts)
   if (any(counts < 0L) || any(counts > n)) {
     .sm_abort_input(
       paste0("`", column, "` counts must be between 0 and `n`."),

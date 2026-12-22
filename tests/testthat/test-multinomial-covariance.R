@@ -218,7 +218,7 @@ test_that("multinomial covariance matches hand-computed and formula-derived K=2 
   expected_V <- (diag(p) - tcrossprod(p)) / n
   dimnames(expected_V) <- list(categories, categories)
 
-  # Sanity: hand-computed literals from blueprint Ch. 14 match the formula.
+  # Sanity: hand-computed literals match the formula.
   expect_equal(
     as.numeric(expected_V),
     c(15 / 512, -15 / 512, -15 / 512, 15 / 512),

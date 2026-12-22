@@ -22,7 +22,7 @@
   anscombe = FALSE,
   suppression = "drop",
   suppression_col = NULL,
-  suppression_flag_value = "",
+  suppression_flag_value = NULL,
   suppression_when = NULL,
   suppressed_theta_hat = 0.5,
   suppression_sensitivity_acknowledge = FALSE,
@@ -60,6 +60,7 @@
   }
 
   aggregate <- .sm_prepare_aggregate_input(
+    estimation_case = "D1",
     data = data,
     id_cols = id_cols,
     indicator = NULL,
@@ -87,15 +88,6 @@
       expected = "two or more retained marginal indicators / aggregate_case D1",
       actual = resolved_case,
       fix = "Use `family = \"binomial\"` or `aggregate_case = \"D0\"` for single-indicator aggregate input."
-    )
-  }
-  if (any(!is.na(aggregate$subgroup))) {
-    .sm_abort_aggregate(
-      "Direct D1 aggregate estimation does not pivot subgroup rows.",
-      class = "sitemix_error_invalid_framing",
-      expected = "no raw `subgroup` column after aggregate normalization",
-      actual = "subgroup rows present",
-      fix = "Use the subgroup pivot helpers to convert subgroups into sites or indicators before D1 estimation."
     )
   }
   .sm_validate_aggregate_d1_groups(aggregate)
@@ -219,17 +211,16 @@
       "`indicator` must be NULL for D1 aggregate multivariate input.",
       class = "sitemix_error_invalid_indicator",
       expected = "NULL",
-      actual = as.character(indicator),
+      actual = .sm_label_actual(indicator),
       fix = "Use `indicators` to select/order D1 marginal indicators."
     )
   }
-  if (!is.null(indicators) &&
-      (!is.character(indicators) || length(indicators) < 2L || anyNA(indicators) || any(indicators == "") || anyDuplicated(indicators))) {
+  if (!is.null(indicators) && !.sm_are_labels(indicators)) {
     .sm_abort_argument(
       "`indicators` must be NULL or at least two distinct aggregate indicator labels.",
       class = "sitemix_error_invalid_indicators",
       expected = "NULL or two or more distinct labels",
-      actual = as.character(indicators),
+      actual = .sm_label_actual(indicators),
       fix = "Pass the D1 marginal labels in the intended order."
     )
   }
@@ -252,7 +243,7 @@
   }
   out <- aggregate[aggregate$indicator %in% indicators, , drop = FALSE]
   out$indicator <- factor(out$indicator, levels = indicators)
-  out <- out[order(out$site_id, out$year, out$indicator, out$subgroup, na.last = TRUE), , drop = FALSE]
+  out <- .sm_aggregate_sort(out)
   out$indicator <- as.character(out$indicator)
   attr(out, "indicator_order") <- indicators
   attr(out, "aggregate_case") <- "D1"
@@ -272,7 +263,7 @@
   if (is.null(expected_order)) {
     expected_order <- unique(aggregate$indicator)
   }
-  groups <- split(seq_len(nrow(aggregate)), paste(aggregate$site_id, aggregate$year, sep = "\r"))
+  groups <- .sm_site_year_groups(aggregate)
   for (idx in groups) {
     actual_order <- aggregate$indicator[idx]
     if (!identical(actual_order, expected_order)) {
@@ -319,7 +310,7 @@
   description
 ) {
   estimate_scale <- .sm_estimate_scale_from_vst(vst, anscombe = anscombe)
-  groups <- split(seq_len(nrow(aggregate)), paste(aggregate$site_id, aggregate$year, sep = "\r"))
+  groups <- .sm_site_year_groups(aggregate)
   rows <- vector("list", nrow(aggregate))
   regimes <- vector("list", length(groups))
   row_i <- 1L
@@ -460,7 +451,7 @@
     "none"
   }
   validate.sitemix_estimates(out)
-  out
+  .sm_record_design(out, fpc, bias_correction, anscombe, boundary_method)
 }
 
 .sm_aggregate_d1_vcov_from_rows <- function(rows, scalar_correction_rule) {
@@ -569,9 +560,10 @@
     .sm_warn(
       "Working-independence default selected for D1 aggregate input.",
       class = "sitemix_warning_working_independence_default",
+      call = NULL,
       expected = "identified within-site covariance off-diagonals",
       actual = "off-diagonals structurally unidentified from marginal aggregates",
-      fix = "Use `sm_frechet_envelope()` once sensitivity diagnostics are available."
+      fix = "Use `sm_frechet_envelope()` for dependence sensitivity under an eligible design."
     )
     invisible(TRUE)
   }

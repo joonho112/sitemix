@@ -1,185 +1,222 @@
 # Variance smoothing helper -------------------------------------------------
 
-#' Smooth standard errors with an experimental variance model
+#' Compare reported standard errors with a fitted variance model
 #'
 #' @encoding UTF-8
 #'
 #' @description
-#' `sm_smooth_variance()` models log variances across rows and adds smoothed
-#' standard errors without changing point estimates. By default it preserves
-#' the original standard errors and adds either \code{se_smoothed} or
-#' \code{se_raw_smoothed}, according to \code{scale}.
+#' Fit a regression to the logarithms of the estimated variances across
+#' rows. By default, the result puts \code{se_smoothed} beside \code{se}
+#' so you can compare the two standard errors (SEs). Point estimates
+#' stay fixed.
 #'
-#' This optional generalized variance-function (GVF) model is experimental.
-#' Use its output as a sensitivity alternative; small sample size alone is
-#' not a reason to smooth, and improved precision or downstream performance
-#' is not guaranteed. The function does not fit a Fay--Herriot model or
-#' estimate small-area posterior means.
+#' This experimental generalized variance function is intended for
+#' sensitivity analysis. Small samples alone do not establish that
+#' smoothing will improve precision, interval coverage or a subsequent
+#' analysis. The model describes variance estimates. It does not fit a
+#' Fay--Herriot model or estimate posterior means for the sites.
 #'
 #' @details
-#' \strong{Eligible rows.} The input is validated before fitting. A row is
-#' eligible only when it is not suppressed and both its selected standard
-#' error and \code{n} are finite and strictly positive. Thus an exact-census
-#' row with zero SE is excluded. \code{scope = "tier2"} and \code{min_n}
-#' further restrict the eligible rows. The model is fit and predictions are
-#' applied only to those rows; the added SE column retains input values
-#' elsewhere.
+#' \strong{What can change?} In the example, the working variance on
+#' the arcsine scale is already \eqn{1/(4n)}. Its logarithm is a linear
+#' function of \eqn{\log n} with slope \eqn{-1}. The fitted and original
+#' SEs therefore agree up to rounding. Agreement here tells us little
+#' about the accuracy of either SE.
 #'
-#' If fewer than \code{min_rows} rows qualify, fitting is skipped with
-#' \code{sitemix_warning_smoother_skipped}. The added SE column copies the
-#' selected input column, and \code{var_method_smoothed} copies
-#' \code{var_method}. No overwrite is attempted, even when
-#' \code{overwrite = TRUE}; no new pre-smoothing snapshots, fit residuals,
-#' or fitted model are added. Both summary attributes record the skipped fit.
+#' The model uses only observed rows with a finite, positive
+#' denominator and a finite, positive SE in the selected column. A census
+#' with zero sampling SE contributes no row to this regression. Both
+#' fitting and prediction use the same eligible rows. In the example,
+#' all 50 sites qualify by default. Only 27 qualify with
+#' \code{scope = "tier2"}, too few for the default \code{min_rows}.
 #'
-#' \strong{Model and grouping.} With \code{method = "loglinear"},
-#' \code{stats::lm()} fits \code{log_var ~ log_n} for \code{scale = "se"},
-#' or \code{log_var ~ log_n + offset(p_offset)} for \code{scale = "se_raw"}.
-#' Here \code{log_var} is the log of the selected SE squared. The raw-scale
-#' offset accounts for the rate-dependent factor \eqn{p(1-p)}{p * (1 - p)}.
-#' With \code{method = "gam"}, \code{mgcv::gam()} uses \code{s(log_n)} in
-#' place of \code{log_n}; the raw-scale offset is retained.
+#' \strong{How is the variance fitted?} Write \code{log_var} for the
+#' logarithm of the squared SE and \code{log_n} for the logarithm of
+#' the denominator. The default formula is \code{log_var ~ log_n}.
+#' For \code{method = "gam"}, the default replaces \code{log_n} with
+#' \code{s(log_n)}. The package requests restricted maximum likelihood
+#' (\code{method = "REML"}) in \code{mgcv::gam()}. The default Gaussian
+#' model uses an identity link. Check any fitting warnings even when a
+#' model is returned.
 #'
-#' By default, eligible rows from all years enter one model. With
-#' \code{by = "year"}, the default formula adds a year fixed effect to that
-#' model. To fit a separate model for each year, call this function on each
-#' year's subset.
+#' Only \code{scale = "se_raw"} adds \code{offset(p_offset)} to either
+#' default formula. Choosing \code{scale = "se"} with untransformed
+#' estimates leaves the offset out, even when the two input SE columns
+#' agree. The offset is \code{log(p_star * (1 - p_star))}. Use
+#' \code{theta_raw} for \code{p_star} in the interior. At a flagged
+#' boundary, the function uses the Wilson center
+#' \eqn{(C+z^2/2)/(n+z^2)}, where \eqn{C} counts cases and
+#' \eqn{z} is \code{qnorm(0.975)}. It keeps the result away from zero
+#' and one at machine precision. A finite-population correction already
+#' in the input SE enters the response. The default formula adds no
+#' further term for that correction.
 #'
-#' \strong{Warnings.} In addition to the skipped-fit warning above:
+#' With \code{bias_correct = TRUE}, the fitted SE is
+#' \eqn{\sqrt{\exp(\hat\eta + \hat\sigma^2/2)}}, where
+#' \eqn{\hat\eta} is the predicted log variance including any offset.
+#' The residual variance is \code{sigma(fit)^2} for a linear model or
+#' \code{summary(fit)$scale} for a GAM. Under normal log-scale errors
+#' with constant variance, the result estimates the square root of the
+#' conditional mean of the variance inputs. This calculation treats the
+#' fitted parameters as fixed. It does not ensure an unbiased estimate
+#' of the true sampling variance. Reconsider the correction if the
+#' error distribution or variance changes.
+#'
+#' \strong{Warnings and errors.}
 #' \describe{
+#'   \item{\code{sitemix_warning_smoother_skipped}}{Fewer than
+#'     \code{min_rows} rows qualify. The alternative SE and method columns
+#'     copy the inputs. The call skips the fit even with
+#'     \code{overwrite = TRUE}. It adds no new pre-smoothing values,
+#'     residuals or fitted model.}
 #'   \item{\code{sitemix_warning_smoother_multi_year_default}}{Eligible
-#'     rows span multiple years and \code{by = NULL}.}
-#'   \item{\code{sitemix_warning_unexpected_slope}}{A loglinear fit to
-#'     \code{scale = "se"} on arcsine or Anscombe-arcsine rows has a
-#'     finite \code{log_n} coefficient more than 0.15 away from -1.}
+#'     rows span several years and \code{by = NULL}.}
+#'   \item{\code{sitemix_warning_unexpected_slope}}{For a loglinear fit
+#'     to \code{se} with only arcsine or Anscombe-arcsine rows eligible,
+#'     the finite coefficient of \code{log_n} differs from \eqn{-1} by
+#'     more than 0.15.}
 #'   \item{\code{sitemix_warning_raw_scale_smoothing}}{The first request
-#'     for \code{scale = "se_raw"} after loading the package. A custom
-#'     formula should include \code{offset(p_offset)} or another
-#'     rate-dependent term.}
+#'     for \code{scale = "se_raw"} after loading the package. Check the
+#'     rate term if you supply your own formula.}
 #' }
-#' Invalid logical controls raise \code{sitemix_error_invalid_smoothing_flag}.
+#' \code{sitemix_error_invalid_smoothing_flag} means that a logical
+#' argument was not a single \code{TRUE} or \code{FALSE}.
+#' A fit must use all eligible rows, have full rank and positive residual
+#' degrees of freedom, and yield finite coefficients, residuals and
+#' predictions. A GAM must also report convergence.
 #'
-#' @param x A \code{sitemix_estimates} object from [sm_estimate()] or one
-#'   of its wrappers. Suppressed-missing rows may be retained but are not
-#'   smoothed. An object containing non-identified suppression-sensitivity
-#'   rows is rejected; smooth identified estimates before conducting a
-#'   separate sensitivity analysis.
-#' @param method A single string: \code{"loglinear"} (default, using
-#'   \code{stats::lm()}) or \code{"gam"} (requires the optional
-#'   \code{mgcv} package).
-#' @param scale The standard-error column to smooth: \code{"se"}
-#'   (default, on each row's \code{estimate_scale}) or \code{"se_raw"}
-#'   (on the raw probability scale). \code{se} is also raw when
-#'   \code{estimate_scale = "none"}.
-#' @param scope A single string: \code{"all"} (default, all eligible
-#'   rows) or \code{"tier2"} (eligible rows with \eqn{11 \le n \le 29}{11 <= n <= 29}).
-#'   This fixed interval does not follow \code{accountability_n} or
-#'   \code{flag_below_accountability}. In [sm_suppression_report()], Tier 2
-#'   instead depends on the report's \code{accountability_n} threshold.
-#' @param by Column names, or \code{NULL} (default). Each column is
-#'   converted to a factor named \code{by_1}, \code{by_2}, and so on in
-#'   the model data. The default formula includes these fixed effects in
-#'   one model. A custom \code{formula} must include the desired terms
-#'   explicitly. See \emph{Details} for multiple years.
-#' @param formula A model formula, or \code{NULL} for the default described
-#'   in \emph{Details}. The response must be \code{log_var}. Available
-#'   variables are \code{log_var}, \code{log_n}, \code{n},
-#'   \code{theta_raw}, \code{p_offset}, and the generated \code{by_*}
-#'   factors. Use ordinary model terms and \code{offset()}; GAM formulas
-#'   also allow \code{s()}, \code{te()}, \code{ti()}, and \code{t2()}.
-#'   The offset variable is \code{log(p_star * (1 - p_star))}, where
-#'   \code{p_star} uses \code{theta_raw} in the interior and the Wilson
-#'   center at 0/1 boundaries, then is clipped away from 0 and 1 for
-#'   numerical stability.
-#' @param bias_correct A single logical value. If \code{TRUE} (default),
-#'   add half the fitted residual variance to the predicted log variance
-#'   before applying the exponential function to return to the variance scale.
-#' @param min_n A finite numeric threshold of at least 1, or \code{NULL}
-#'   (default). Eligible rows must also have \code{n >= min_n}.
+#' @param x A \code{sitemix_estimates} table from [sm_estimate()] or
+#'   one of its wrappers. Start from the original estimates. Refit
+#'   objects saved by version 0.3.1 from their inputs. Rows with missing
+#'   estimates due to suppression can stay in the table. The function
+#'   rejects the whole table if it contains rows from a suppression
+#'   sensitivity analysis. Fit the variance model before that analysis.
+#' @param method Use \code{"loglinear"} (default) for \code{stats::lm()}
+#'   or \code{"gam"} for a generalized additive model. The latter requires
+#'   the optional package \code{mgcv}.
+#' @param scale Select \code{"se"} (default) for the SE on each row's
+#'   \code{estimate_scale} or \code{"se_raw"} for the SE of the proportion.
+#'   With \code{estimate_scale = "none"}, both are in proportion units.
+#' @param scope Use \code{"all"} (default) for every eligible row or
+#'   \code{"tier2"} to restrict the fit to \eqn{11 \le n \le 29}{11 <= n <= 29}.
+#'   This range is fixed. It ignores the reporting threshold
+#'   (\code{accountability_n}) and the flag that depends on it
+#'   (\code{flag_below_accountability}). The Tier 2 definition in
+#'   [sm_suppression_report()] depends on the reporting threshold.
+#' @param by Distinct column names, or \code{NULL} (default) to pool
+#'   rows across years. The default formula adds a fixed effect for
+#'   each named column, treated as a factor. For example,
+#'   \code{by = "year"} adds year effects to one model. For separate
+#'   fits, call the function on each year's data.
+#' @param formula A formula with \code{log_var} on the left, or
+#'   \code{NULL} (default) for the model in \emph{Details}. Available
+#'   columns are \code{log_var}, \code{log_n}, \code{n}, \code{theta_raw},
+#'   \code{p_offset} and factors named \code{by_1}, \code{by_2} and so on
+#'   in the order supplied to \code{by}. Include desired factors explicitly.
+#'   For \code{se_raw}, include \code{offset(p_offset)} or another term
+#'   for the rate. Ordinary formula operators and \code{offset()} are
+#'   allowed. GAM formulas also allow \code{s()}, \code{te()}, \code{ti()}
+#'   and \code{t2()}.
+#' @param bias_correct If \code{TRUE} (default), add half the estimated
+#'   residual variance before applying the exponential function. If \code{FALSE}, omit
+#'   this term. This choice is separate from \code{bias_correction} in
+#'   [sm_estimate()].
+#' @param min_n An additional lower limit on \code{n}, inclusive.
+#'   Supply one finite number of at least 1, or \code{NULL} (default).
 #' @param min_rows Minimum number of eligible rows required to fit.
-#'   Supply a finite number of at least 2; it is converted to an integer.
-#'   Defaults to \code{50L}. See \emph{Details} for skipped fits.
-#' @param overwrite A single logical value. Defaults to \code{FALSE},
-#'   which preserves the original SE columns. If \code{TRUE} and a model
-#'   is fit, also replace the selected SEs for eligible rows, keeping
-#'   snapshots of overwritten columns. With \code{scale = "se_raw"},
-#'   rows on \code{estimate_scale = "none"} also have \code{se} updated.
-#'   Overwrite is rejected if any eligible row has a \code{V} matrix on
-#'   the selected scale, because its unchanged diagonal could then disagree
-#'   with the new SE. A \code{V} on a different scale is retained unchanged;
-#'   its relation to the selected SE is recorded in \code{smoothing}.
-#' @param return_diagnostics A single logical value. If \code{TRUE} and
-#'   a model is fit, add \code{residual_log_var} and attach the fitted
-#'   model as \code{smoother_fit}. Defaults to \code{FALSE}. The
-#'   \code{smoother_fit_summary} and \code{smoothing} attributes are
-#'   recorded regardless of this setting.
-#' @param ... Additional arguments passed to \code{stats::lm()} or
+#'   Supply one whole number of at least 2. The default is \code{50L}.
+#' @param overwrite Leave at \code{FALSE} (default) to keep both SE
+#'   columns. With \code{TRUE}, a successful fit also replaces the
+#'   selected SE on eligible rows. Replacing \code{se} leaves
+#'   \code{se_raw} unchanged, even for untransformed estimates.
+#'   Replacing \code{se_raw} also updates \code{se} on rows with
+#'   \code{estimate_scale = "none"}. See \emph{Value} for the effect
+#'   on covariance matrices and subsequent analyses.
+#' @param return_diagnostics If \code{TRUE}, keep the residuals and
+#'   fitted model after a successful fit. The default is \code{FALSE}.
+#' @param ... Additional arguments to \code{stats::lm()} or
 #'   \code{mgcv::gam()}, according to \code{method}.
 #'
-#' @return A \code{sitemix_estimates} tibble with the same rows and point
-#'   estimates as \code{x}. The function adds or updates these columns:
+#' @return A \code{sitemix_estimates} tibble with the same rows and
+#'   point estimates as \code{x}. The function adds or updates the
+#'   following columns.
 #'   \describe{
-#'     \item{\code{se_smoothed}, \code{se_raw_smoothed}}{The alternative
-#'       SE: \code{se_smoothed} for \code{scale = "se"}, or
-#'       \code{se_raw_smoothed} for \code{scale = "se_raw"}. That column
-#'       is added or updated; other SE columns are preserved by default.
-#'       Ineligible rows keep their input values.}
-#'     \item{\code{var_method_smoothed}}{The calculation label for the
-#'       alternative SE. Fitted rows receive a \code{" + gvf_smooth_loglinear"}
-#'       or \code{" + gvf_smooth_gam"} suffix; other rows retain their
-#'       input \code{var_method}.}
-#'     \item{\code{residual_log_var}}{Fit residuals for eligible rows,
-#'       with \code{NA} elsewhere. Added only when a model is fit and
-#'       \code{return_diagnostics = TRUE}.}
+#'     \item{\code{se_smoothed} or \code{se_raw_smoothed}}{The fitted
+#'       alternative for \code{se} or \code{se_raw}, respectively.
+#'       Ineligible rows keep their input SE.}
+#'     \item{\code{var_method_smoothed}}{Fitted rows add
+#'       \code{" + gvf_smooth_loglinear"} or \code{" + gvf_smooth_gam"}
+#'       to the original method. Other rows keep \code{var_method}.
+#'       Whenever
+#'       an overwrite replaces \code{se}, it also updates
+#'       \code{var_method}. This includes a replacement of \code{se_raw}
+#'       on rows with \code{estimate_scale = "none"}. On transformed
+#'       rows, replacing \code{se_raw} leaves \code{se} and
+#'       \code{var_method} unchanged.}
 #'     \item{\code{se_pre_smoothing}, \code{se_raw_pre_smoothing}}{
-#'       Copies of the input columns that are overwritten. Added only
-#'       when a model is fit with \code{overwrite = TRUE}. Raw-scale
-#'       overwrite also saves \code{se_pre_smoothing} when it updates
-#'       \code{se} for rows with \code{estimate_scale = "none"}.}
+#'       Each overwritten column is saved immediately before its most
+#'       recent replacement. Keep the initial estimates separately if
+#'       you fit more than once.}
+#'     \item{\code{residual_log_var}}{With \code{return_diagnostics = TRUE},
+#'       a completed fit adds residuals on fitted rows and \code{NA}
+#'       elsewhere. The \code{smoother_fit} attribute holds the model.}
 #'   }
-#'   With \code{overwrite = TRUE}, \code{var_method} is updated wherever
-#'   \code{se} is replaced. Overwriting \code{se_raw} on transformed rows
-#'   leaves their \code{se} and \code{var_method} unchanged. Covariance
-#'   matrices and finite-population sampling information are preserved.
 #'
-#'   The \code{smoother_fit_summary} attribute records fit status, method,
-#'   formula, number of eligible rows, and covariance-scale relation. A
-#'   completed fit also records rank, convergence, prediction checks, and
-#'   model summaries. The \code{smoothing} attribute records the settings,
-#'   selected output column, eligible row indices, and \code{v} information.
-#'   Its \code{v$relation} is \code{"absent"}, \code{"matching"},
-#'   \code{"incompatible"}, or \code{"mixed"}; \code{v$matrix_effect}
-#'   records whether matrices are absent or retained unchanged.
-#'   Both attributes are recorded for skipped fits. With
-#'   \code{return_diagnostics = TRUE}, a completed fit is additionally
-#'   attached as \code{smoother_fit}; a skipped call adds no fitted model.
+#'   Covariance matrices and finite-population information stay unchanged.
+#'   If any eligible row has a \code{V} matrix on the selected scale,
+#'   an attempted overwrite raises \code{sitemix_error_smoothing_v_stale}
+#'   because the diagonal could disagree with the new SE. A matrix on
+#'   another scale can remain in the table. Use the original SEs to
+#'   interpret that matrix.
+#'
+#'   For published margins, [sm_frechet_envelope()] uses the current
+#'   \code{se_raw} for the D1b independence diagonal, pairwise covariance
+#'   ranges and covariance scenarios. Replacing only \code{se} has no
+#'   effect on these results. D1a uses the original proportions and
+#'   common denominator regardless of smoothing.
+#'
+#'   Two attributes describe completed and skipped fits.
+#'   \code{smoother_fit_summary} records status, method, formula, number
+#'   of eligible rows and the relation to \code{V}. After a fit it also
+#'   reports rank, convergence, prediction checks and model summaries.
+#'   \code{smoothing} records settings, the alternative column, eligible
+#'   row indices and \code{v}. Its \code{v$relation} is \code{"absent"},
+#'   \code{"matching"}, \code{"incompatible"} or \code{"mixed"}.
+#'   Its \code{v$matrix_effect} records whether matrices were absent or
+#'   retained unchanged. For reporting, use \code{as.data.frame()} before
+#'   renaming columns or combining results.
 #'
 #' @references
 #' Wood, S. N. (2017). \emph{Generalized Additive Models: An
 #' Introduction with R} (2nd ed.). Chapman and Hall/CRC.
 #'
 #' @seealso
-#' [sm_estimate()] for estimates and their original standard errors;
-#' [sm_diagnose()] for checking uncertainty before smoothing;
-#' \code{mgcv::gam()} for fitting the GAM;
+#' [sm_estimate()] for the original estimates, [sm_plot_smoothing()] to
+#' plot the original and smoothed SEs, [sm_diagnose()] for checks on their
+#' uncertainty and \code{mgcv::gam()} for the GAM fit.
+#'
 #' \code{vignette("a7-variance-smoothing-and-frechet", package = "sitemix")}
-#'   for a worked example;
+#' gives a worked example. See
 #' \code{vignette("m6-variance-smoothing-theory", package = "sitemix")}
-#'   for the model, assumptions, and simulation findings.
+#' for assumptions and simulation results.
 #'
 #' @examples
-#' \dontshow{set.seed(1L)}
-#' data(prek_sim, package = "sitemix")
+#' library(sitemix)
 #' est <- sm_estimate(
 #'   subset(prek_sim, year == 2024),
-#'   family    = "binomial",
-#'   indicator = "frpm"
+#'   family = "binomial",
+#'   indicator = "frpm",
+#'   vst = "none"
 #' )
 #'
-#' # Keep the experimental alternative alongside the original SE:
-#' est_s <- sm_smooth_variance(est, method = "loglinear")
-#' head(est_s[, c("site_id", "n", "se", "se_smoothed")], 5)
-#'
+#' # The model predicts the SE from the number of students. S003 and S005 both have
+#' # eight, so they receive the same smoothed SE.
+#' smoothed <- sm_smooth_variance(est)
+#' subset(
+#'   smoothed,
+#'   site_id %in% c("S003", "S005"),
+#'   select = c(site_id, n, theta_raw, se, se_smoothed)
+#' )
 #' @family smoothing
 #' @export
 sm_smooth_variance <- function(
@@ -201,6 +238,7 @@ sm_smooth_variance <- function(
     .sm_abort_argument(
       "Suppression-sensitivity rows are excluded from variance smoothing.",
       class = "sitemix_error_suppression_sensitivity_excluded",
+      call = NULL,
       expected = "identified or suppressed-missing rows only",
       actual = "non-identified variance sensitivity present",
       fix = "Smooth an identified estimates object; consume separated sensitivity fields only in a dedicated sensitivity analysis."
@@ -224,6 +262,7 @@ sm_smooth_variance <- function(
     .sm_abort_argument(
       "`method = \"gam\"` requires the optional `mgcv` package.",
       class = "sitemix_error_smoother_gam_unavailable",
+      call = NULL,
       expected = "installed `mgcv` package",
       actual = "package not available",
       fix = "Install `mgcv` or use `method = \"loglinear\"`."
@@ -270,10 +309,12 @@ sm_smooth_variance <- function(
     .sm_warn(
       "Variance smoothing skipped because too few eligible rows were available.",
       class = "sitemix_warning_smoother_skipped",
+      call = NULL,
       expected = paste0("at least ", min_rows, " eligible rows"),
       actual = paste0(sum(eligible), " eligible rows"),
       fix = "Lower `min_rows`, widen `scope`, or use unsmoothed SEs."
     )
+    out <- .sm_record_smoothing_candidate(out, target_column)
     validate.sitemix_estimates(out)
     return(out)
   }
@@ -319,6 +360,7 @@ sm_smooth_variance <- function(
       .sm_abort_argument(
         "The GVF/log-variance model could not produce predictions.",
         class = "sitemix_error_smoother_prediction",
+        call = NULL,
         expected = paste0(nrow(fit_data), " finite numeric predictions"),
         actual = conditionMessage(error),
         fix = "Inspect the model specification and prediction method; no fallback is applied.",
@@ -400,6 +442,7 @@ sm_smooth_variance <- function(
     status = "fit"
   )
 
+  out <- .sm_record_smoothing_candidate(out, target_column)
   validate.sitemix_estimates(out)
   out
 }
@@ -414,6 +457,7 @@ sm_smooth_variance <- function(
       fix = "Create estimates with `sm_estimate()` or `sm_estimate_from_aggregates()`."
     )
   }
+  .sm_require_design(x)
   validate.sitemix_estimates(x)
   invisible(TRUE)
 }
@@ -459,13 +503,14 @@ sm_smooth_variance <- function(
 }
 
 .sm_validate_smoothing_min_rows <- function(min_rows) {
-  if (!is.numeric(min_rows) || length(min_rows) != 1L || is.na(min_rows) || !is.finite(min_rows) || min_rows < 2) {
+  issue <- .sm_integer_scalar_issue(min_rows, minimum = 2L)
+  if (!is.null(issue)) {
     .sm_abort_argument(
-      "`min_rows` must be a finite number of at least 2.",
+      paste0("`min_rows` must be an integer scalar of at least 2 (", issue, ")."),
       class = "sitemix_error_invalid_smoothing_min_rows",
-      expected = "finite min_rows >= 2",
-      actual = as.character(min_rows),
-      fix = "Use a positive fitting threshold such as 50."
+      expected = "integer min_rows >= 2",
+      actual = .sm_integer_actual(min_rows),
+      fix = "Use a whole-number fitting threshold such as 50L."
     )
   }
   as.integer(min_rows)
@@ -889,11 +934,12 @@ sm_smooth_variance <- function(
     raw_scale_rows <- smooth_rows & out$estimate_scale == "none"
     if (any(raw_scale_rows)) {
       out$se_pre_smoothing <- out$se
+      scale <- c("se_raw", "se")
       out$se[raw_scale_rows] <- smoothed[raw_scale_rows]
       out$var_method[raw_scale_rows] <- out$var_method_smoothed[raw_scale_rows]
     }
   }
-  out
+  .sm_record_se_overwrite(out, fields = scale)
 }
 
 .sm_smoother_summary <- function(
@@ -1025,6 +1071,7 @@ sm_smooth_variance <- function(
     .sm_warn(
       "Raw-scale variance smoothing is using a scale-aware default offset.",
       class = "sitemix_warning_raw_scale_smoothing",
+      call = NULL,
       expected = "raw-scale model includes the rate-dependent offset `p_offset`",
       actual = "`scale = \"se_raw\"` requested",
       fix = "If you override `formula`, include `offset(p_offset)` or another rate-dependent term."

@@ -54,7 +54,13 @@ diagnostics_api_stamp_smoothing <- function(
   eligible <- rep(TRUE, nrow(x))
   x$se_smoothed <- x$se
   x$var_method_smoothed <- x$var_method
+  if (identical(status, "fit")) {
+    x$var_method_smoothed <- paste(x$var_method, "+ gvf_smooth_loglinear")
+  }
   if (isTRUE(overwrite) && identical(status, "fit")) {
+    # This deliberately stale legacy fit predates issued design records.
+    attr(x, "sm_design") <- NULL
+    attr(x, "sm_design_version") <- NULL
     x$se_pre_smoothing <- x$se
   }
   v_fact <- sitemix:::.sm_smoothing_v_fact(x, "se", eligible)
@@ -501,6 +507,7 @@ test_that("diagnostics CLI and print headers have stable normalized snapshots", 
   expect_identical(
     messages,
     c(
+      "Unverified sampling design. Re-estimate before further analysis.",
       "",
       "-- sitemix_estimates diagnostics --",
       "",
@@ -565,4 +572,35 @@ test_that("valid empty estimate objects return typed diagnostics without warning
       "diag_severity", "diag_notes"
     )
   )
+})
+
+test_that("a smoothing setting changed by hand is reported", {
+  est <- sm_estimate(subset(prek_sim, year == 2024), family = "binomial", indicator = "frpm")
+  valid <- function(x) sm_diagnose(x, verbose = FALSE)$smoothing_provenance_valid
+  change <- function(x, field, value) {
+    attr(x, "smoothing")[[field]] <- value
+    x
+  }
+  part <- sm_smooth_variance(est, scope = "tier2", min_rows = 20)
+  whole <- sm_smooth_variance(est, overwrite = TRUE)
+  skipped <- suppressWarnings(sm_smooth_variance(est, min_rows = 100))
+  twice <- sm_smooth_variance(whole, scope = "tier2", min_rows = 20)
+  for (fit in list(part, whole, skipped, twice)) {
+    expect_true(valid(fit))
+    expect_true(valid(fit[order(-fit$n), ]))
+    expect_true(valid(fit[fit$n > 20, ]))
+  }
+  rows <- attr(part, "smoothing")$eligible_rows
+  left_out <- setdiff(seq_len(nrow(est)), rows)[1L]
+  expect_false(valid(change(part, "scope", "all")))
+  expect_false(valid(change(part, "min_n", 20)))
+  expect_false(valid(change(part, "overwrite", TRUE)))
+  expect_false(valid(change(whole, "overwrite", FALSE)))
+  expect_false(valid(change(part, "eligible_rows", sort(c(left_out, rows[-1L])))))
+  expect_false(valid(change(skipped, "status", "fit")))
+  expect_false(valid(change(part, "status", "skipped")))
+  # The replaced values equal the smoothed ones, so only the summary tells.
+  expect_false(valid(change(whole, "status", "skipped")))
+  changed <- sm_diagnose(change(part, "scope", "all"), level = "row", verbose = FALSE)
+  expect_true(all(changed$diag_severity == "error"))
 })

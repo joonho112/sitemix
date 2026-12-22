@@ -407,3 +407,167 @@ test_that("subgroup-as-site pivot still defers mixed-level mode", {
     class = "sitemix_error_invalid_level_override"
   )
 })
+
+pivot_site_keys <- function(x, separator = "_") {
+  sm_pivot_subgroups_to_sites(
+    x, subgroup_col = "group", numerator_col = "count", denominator_col = "n",
+    separator = separator
+  )
+}
+
+test_that("one composite site ID cannot join distinct source keys across years", {
+  x <- data.frame(
+    site_id = c("A_B", "A"), year = c(2024L, 2025L), group = c("C", "B_C"),
+    count = 1:2, n = 10L
+  )
+  for (d in list(x, transform(x, year = 2024L), x[2:1, ])) {
+    err <- rlang::catch_cnd(pivot_site_keys(d), classes = "error")
+    expect_identical(class(err)[[1L]], "sitemix_error_invalid_aggregate_row")
+    if (!inherits(err, "sitemix_error_invalid_aggregate_row")) next
+    expect_s3_class(err, "sitemix_error")
+    expect_match(err$message, "`site_id` collision", fixed = TRUE)
+    expect_identical(err$actual, "A_B_C")
+    expect_identical(err$location$first_site_id, d$site_id[[1L]])
+    expect_identical(err$location$first_subgroup, d$group[[1L]])
+    expect_identical(err$location$first_year, d$year[[1L]])
+    expect_identical(err$row_identity$site_id, d$site_id[[2L]])
+    expect_identical(err$row_identity$subgroup, d$group[[2L]])
+    expect_identical(err$row_identity$year, d$year[[2L]])
+    expect_match(err$fix, "separator", fixed = TRUE)
+
+    safe <- pivot_site_keys(d, "|")
+    pos <- match(d$site_id, safe$source_site_id)
+    expect_identical(safe$site_id[pos], paste(d$site_id, d$group, sep = "|"))
+    expect_identical(safe$source_subgroup[pos], d$group)
+    expect_identical(safe$year[pos], d$year)
+    expect_identical(safe$c_jt[pos], d$count)
+  }
+})
+
+test_that("repeated site keys and canonical total aliases span different years", {
+  x <- data.frame(
+    site_id = factor(c("001", "001", "001", "001")),
+    year = c(2024L, 2025L, 2024L, 2025L),
+    group = factor(c("TOTAL", "ALL", "X_Y", "X_Y")),
+    count = 1:4, n = 10L
+  )
+  out <- pivot_site_keys(x)
+  pos <- match(x$count, out$c_jt)
+  expect_identical(out$site_id[pos], rep(c("001_ALL", "001_X_Y"), each = 2L))
+  expect_identical(out$source_subgroup[pos], as.character(x$group))
+  expect_identical(out$year[pos], x$year)
+  expect_error(pivot_site_keys(transform(x, year = 2024L)), class = "sitemix_error_invalid_aggregate_row")
+})
+
+test_that("source keys are compared as fields even with embedded delimiters", {
+  x <- data.frame(
+    site_id = c("A\rB", "A"), year = 2024:2025, group = c("C", "B\rC"),
+    count = 1:2, n = 10L
+  )
+  expect_error(pivot_site_keys(x, "\r"), class = "sitemix_error_invalid_aggregate_row")
+  expect_setequal(pivot_site_keys(x, "::")$site_id, c("A\rB::C", "A::B\rC"))
+})
+
+test_that("composition pivots compare site, year and subgroup as distinct fields", {
+  d <- data.frame(
+    site_id = rep(c("A\r2024", "A"), each = 3L),
+    year = rep(2025:2024, each = 3L),
+    group = rep(c("ALL", "X", "2025\rX"), 2L),
+    count = c(3L, 1L, 2L, 7L, 3L, 4L),
+    n = c(10L, 4L, 6L, 20L, 8L, 12L)
+  )
+  compose <- function(x, target) {
+    sm_pivot_subgroups_to_sites(
+      x, subgroup_col = "group", numerator_col = "count", denominator_col = "n",
+      partition_target = target
+    )
+  }
+  for (target in c("denominator_composition", "case_composition")) {
+    expect_error(compose(rbind(d, d[1L, ]), target), class = "sitemix_error_invalid_aggregate_row")
+    out <- compose(d, target)
+    pos <- match(c("A\r2024", "A"), out$site_id)
+    values <- if (target == "case_composition") d$count else d$n
+    expect_identical(out$year[pos], 2025:2024)
+    expect_identical(out$n_jt[pos], values[c(1L, 4L)])
+    expect_identical(out$c_jt_X[pos], values[c(2L, 5L)])
+    expect_identical(out[["c_jt_2025\rX"]][pos], values[c(3L, 6L)])
+  }
+})
+
+test_that("only case composition interprets suppression labels", {
+  d <- data.frame(
+    site_id = "S", year = 2024L, group = c("ALL", "X", "Y"),
+    c_jt = c(5L, 2L, 3L), n_jt = c(10L, 4L, 6L), pub = c("", "", "*")
+  )
+  counts <- function(x, target, ...) {
+    sm_pivot_subgroups_to_sites(
+      x, subgroup_col = "group", numerator_col = "c_jt", denominator_col = "n_jt",
+      partition_target = target, suppression_col = "pub", ...
+    )
+  }
+  den <- counts(d, "denominator_composition")
+  expect_identical(c(den$n_jt, den$c_jt_X, den$c_jt_Y), c(10L, 4L, 6L))
+  expect_identical(counts(d, "denominator_composition", suppression_flag_value = NULL), den)
+  expect_error(
+    counts(d, "denominator_composition", suppression_flag_value = character()),
+    class = "sitemix_error_invalid_suppression_col"
+  )
+  expect_error(
+    counts(transform(d, pub = 1L), "denominator_composition"),
+    class = "sitemix_error_invalid_suppression_col"
+  )
+  expect_error(counts(d, "case_composition"), class = "sitemix_error_invalid_suppression_col")
+  for (markers in list(c("", "", "*"), c("*", "", ""))) {
+    d$pub <- markers
+    expect_error(
+      counts(d, "case_composition", suppression_flag_value = "*"),
+      "suppressed",
+      class = "sitemix_error_invalid_partition_target"
+    )
+  }
+  observed <- counts(d, "case_composition", suppression_flag_value = "S")
+  expect_identical(c(observed$n_jt, observed$c_jt_X, observed$c_jt_Y), c(5L, 2L, 3L))
+})
+
+test_that("composition tolerance cannot promote an unrepresentable category sum", {
+  limit <- .Machine$integer.max
+  d <- data.frame(
+    site_id = "S", year = 2024L, subgroup = c("ALL", "A", "B"),
+    n_jt = c(limit, limit, 1L), c_jt = 0L
+  )
+  pivot <- function(data) {
+    sm_pivot_subgroups_to_sites(
+      data, subgroup_col = "subgroup", numerator_col = "c_jt", denominator_col = "n_jt",
+      partition_target = "denominator_composition", partition_tolerance = 1
+    )
+  }
+  err <- tryCatch(pivot(d), error = identity)
+  expect_identical(class(err)[1L], "sitemix_error_invalid_partition_target")
+  expect_identical(err$actual, 2^31)
+  expect_match(conditionMessage(err), "integer range")
+  d$n_jt[2L] <- limit - 1L
+  expect_identical(pivot(d)$n_jt, limit)
+})
+
+test_that("partition totals cannot mask negative category counts", {
+  x <- data.frame(
+    site_id = "S", year = 2024L, group = c("ALL", "X", "Y"),
+    n_jt = c(10L, 12L, -2L), c_jt = c(5L, 7L, -2L)
+  )
+  pivot <- function(input, target) {
+    sm_pivot_subgroups_to_sites(
+      input, subgroup_col = "group", numerator_col = "c_jt", denominator_col = "n_jt",
+      partition_target = target
+    )
+  }
+  zero <- x
+  zero$n_jt <- c(10L, 10L, 0L)
+  zero$c_jt <- c(5L, 5L, 0L)
+  for (target in c("denominator_composition", "case_composition")) {
+    err <- tryCatch(pivot(x, target), error = identity)
+    expect_s3_class(err, "sitemix_error_invalid_partition_target")
+    expect_identical(err$row_identity$indicator, "Y")
+    expect_identical(err$actual, -2L)
+    expect_identical(pivot(zero, target)$c_jt_Y, 0L)
+  }
+})

@@ -1,7 +1,6 @@
 ---
 title: "Covariance for multinomial proportions"
 author: "JoonHo Lee (jlee296@ua.edu)"
-date: "2026-07-12"
 abstract: >
   Explains the covariance of proportions in mutually exclusive,
   exhaustive categories. Derives the simplex constraint and support
@@ -21,60 +20,103 @@ bibliography: references.bib
 csl: apa.csl
 ---
 
-```{r setup, include = FALSE, error = FALSE}
+```{r setup, include = FALSE, error = FALSE, purl = FALSE}
 knitr::opts_chunk$set(
   echo = TRUE, results = "markup", comment = "#>", collapse = TRUE,
   message = FALSE, warning = FALSE, error = FALSE,
-  fig.width = 7, fig.height = 4.5, fig.retina = 2, dpi = 144,
-  fig.align = "center", out.width = "100%"
+  fig.width = 7, fig.height = 4.5, dpi = 125,
+  fig.retina = if (identical(Sys.getenv("IN_PKGDOWN"), "true")) 2 else 1,
+  fig.align = "center", out.width = "100%",
+  eval = rlang::is_installed(c("dplyr (>= 1.1.1)", "ggplot2 (>= 3.4.0)"))
 )
-options(warn = 2)
-set.seed(
-  1L, kind = "Mersenne-Twister", normal.kind = "Inversion",
-  sample.kind = "Rejection"
-)
-library(sitemix)
 ```
 
 # Category proportions that sum to one
 
-Scenario C describes a categorical outcome for which every retained
-student belongs to exactly one category. For example, a recorded primary
-language might be English, Spanish, or Other. The category proportions
-sum to one, so their uncertainties are linked: increasing one proportion
-requires a decrease elsewhere. The covariance matrix records this
-constraint and is singular even when every category is observed.
+A school reports six students in group `r` and four in group `s` among
+ten students. Do these counts tell us enough to estimate the covariance
+of the two proportions? The answer depends on how the school assigned
+students to groups. The counts add to ten even if two students belong
+to both groups and two belong to neither.
 
-`sm_estimate(family = "multinomial", vjt = TRUE)` returns one row per
-site-year and category, with the same covariance object repeated across
-the group's `V` entries. Student input uses a categorical column named by
-`indicator`. Counts input uses `from_counts = TRUE`, `n_jt`, and a complete
-set of `c_jt_<category>` columns whose counts sum to `n_jt`. These categories
-must be mutually exclusive and exhaustive for the same observed students;
-separate marginal rates do not define this composition.
+Suppose the school records one primary language for each student,
+using the categories English, Spanish and Other. Each student contributes
+to exactly one count, and the counts cover all the students. We now
+know how many students appear in any two categories together. That
+number is zero. The counts for this one categorical variable suffice
+to estimate the covariance of its proportions
+[@lee_hooper_2026_sitemix]. In sitemix this is Scenario C.
+
+Use `sm_estimate(family = "multinomial", vjt = TRUE)` and name the
+categorical column in `indicator`. The result has a row for each
+category at each site in each year. All rows for the same site and
+year share one covariance object in `V`. If you have counts, use
+`sm_estimate_from_counts()` with the same family and `vjt = TRUE`.
+Supply `n_jt` and one `c_jt_<category>` column per category. The counts must sum to
+`n_jt`, and the categories must describe a mutually exclusive and
+exhaustive division of those same students.
+
+## Which categories appear?
+
+Suppose site S reports six students in `r` and four in `s`. Site T
+reports nine in `r` and one in `t`. From student records for S alone,
+we obtain two rows. Include T in the same call and S has a third row,
+with zero students in `t`. The estimated raw covariances for `r` and
+`s` at S are unchanged. The extra zero matters if you request a logit
+or an Agresti–Coull boundary correction with a matrix.
+
+For student records, the package uses every category observed anywhere
+in the call after removing rows with missing data. At least two
+categories must occur across the sites and years taken together.
+Character labels follow UTF-8 byte order. A factor retains the order
+of its used levels and drops unused levels.
+
+To keep the same categories across separate calls, supply counts
+and include a column of zeros for a category known to be absent.
+An unknown or suppressed count makes the table incomplete. Entering
+a zero would claim the category was observed to be empty. The default
+order follows the `c_jt_*` columns. To specify an order with
+`indicators`, list each category exactly once.
 
 # 1. The multinomial sampling model
 
-For one site-year, suppose $n=n_{jt}$ independent students each have the
-same probabilities $\pi_{jt}=(\pi_{jt,1},\ldots,\pi_{jt,K})^\top$ of falling
-in the $K$ categories. The count vector follows
+Consider site $j$ in year $t$. Suppose the $n_{jt}$ students are
+independent draws from a population in which each student has the
+same probabilities $\pi_{jt,1},\ldots,\pi_{jt,K}$ of falling in the
+$K$ categories. Write $\pi_{jt}$ for the column vector of these
+probabilities and $C_{jt,k}$ for the observed count in category $k$.
+Conditional on the sample size, the counts follow
 
 $$
 (C_{jt,1}, \ldots, C_{jt,K}) \mid n_{jt}, \pi_{jt}
-\;\sim\; \mathrm{Multinomial}(n_{jt}, \pi_{jt}),
+\;\sim\; \mathrm{Multinomial}(n_{jt}, \pi_{jt}).
 $$
 
-where $\pi_{jt,k}\ge0$ and $\sum_k\pi_{jt,k}=1$. This set of probability
-vectors is called the *simplex*. The estimated probabilities are
-$\hat\pi_{jt,k}=C_{jt,k}/n_{jt}$, returned as `theta_raw`; they are distinct
-from the unknown population probabilities $\pi_{jt,k}$.
+The probabilities are nonnegative and sum to one. The set of all
+such vectors is the *simplex*. The sample proportions
+$\hat\pi_{jt,k}=C_{jt,k}/n_{jt}$ also lie on this simplex. They are
+the estimates returned in `theta_raw`. We use them to estimate
+the unknown population probabilities.
 
 # 2. From the probability model to an estimated covariance
 
-For one student, let $Y_k$ equal one for category $k$ and zero otherwise.
-Exactly one component is one. Thus $Y_k\,Y_{k'}=0$ for distinct categories,
-giving covariance $-\pi_k\pi_{k'}$; the diagonal variance is
-$\pi_k(1-\pi_k)$. Independence across students then gives
+For the moment, drop the site and year subscripts. Let $Y_{i,k}$ be
+one if student $i$ belongs to category $k$ and zero otherwise.
+For two distinct categories $r$ and $s$, the product $Y_{i,r}Y_{i,s}$
+is always zero. Thus
+
+$$
+\operatorname{Cov}(Y_{i,r},Y_{i,s})
+= E(Y_{i,r}Y_{i,s}) - E(Y_{i,r})E(Y_{i,s})
+= -\pi_r\pi_s.
+$$
+
+For a single category the variance is $\pi_k(1-\pi_k)$. Each
+proportion averages $n$ indicators. Independence across students
+leaves only the $n$ terms for which the two indicators refer to
+the same student. Summing these terms gives the multinomial count
+covariances [@agresti2013categorical, Section 1.2.2, equation (1.3),
+p. 6]. To obtain the covariance of the proportions, divide by $n^2$.
 
 $$
 \boxed{
@@ -84,27 +126,30 @@ $$
 \tag{M4.1}
 $$
 
-These are the multinomial count moments divided by $n^2$
-[@agresti2013categorical, Section 1.2.2, equation (1.3)]. Distinct categories
-with positive probabilities have negative covariance under this model.
-If either probability is zero, that cross-covariance is zero.
+The covariance of two distinct proportions is negative if both
+population probabilities are positive. If either probability is zero,
+the covariance is zero. An observed count of zero alone cannot
+establish that a population probability is zero.
 
-The package substitutes the observed proportions for the unknown
-probabilities. Suppressing the site-year subscripts, write
-$M=\mathrm{diag}(\hat\pi)-\hat\pi\hat\pi^\top$. The default matrix is
-$\widehat V_{\mathrm{plugin}}=M/n$. With
-`bias_correction = "binomial_bc"`, it is $M/(n-1)$ for $n>1$.
-The latter corrects the finite-sample bias of the empirical covariance.
-Both are estimated covariance matrices, whereas M4.1 uses the population
-probabilities. For indicator vectors representing one category per student,
-the centered cross-product matrix in [Covariance for overlapping binary indicators](m3-multivariate-sur-covariance.html)
-is $Q=n\,M$.
+To estimate M4.1, replace $\pi$ with $\hat\pi$ and write
+$M=\mathrm{diag}(\hat\pi)-\hat\pi\hat\pi^\top$. The default estimate
+is $M/n$. For the binary indicators of these categories the centered
+cross-product matrix $Q$ in
+[Covariance for overlapping binary indicators](m3-multivariate-sur-covariance.html)
+equals $n M$. Dividing $Q$ by $n-1$ estimates the covariance of a
+single student's indicator vector without bias under independent
+sampling. Dividing once more by $n$ gives $M/(n-1)$ for the sample
+proportions. Use `bias_correction = "binomial_bc"` for this estimate
+when $n>1$.
 
 # 3. Sampling from a fixed population
 
-Supplying `fpc = N` assumes simple random sampling without replacement
-(SRSWOR) of $n$ students from the site-year population of size $N\ge n$.
-Define
+Now suppose the school has a fixed roster of $N$ students and we
+select $n$ of them by simple random sampling without replacement.
+Our target is the vector of proportions among the $N$ students on
+that roster. Supply the population size as `fpc = N`, with $N\ge n$.
+The usual finite-population correction for the variance of a sample
+proportion [@cochran_1977, pp. 51–52] is
 
 $$
 q=\begin{cases}
@@ -113,7 +158,10 @@ q=\begin{cases}
 \end{cases}
 $$
 
-The plug-in and design-corrected estimates are
+The same factor applies to the covariances of the proportions.
+For the default plug-in estimate, multiply $M/n$ by $q$. For
+`bias_correction = "binomial_bc"`, multiply the sample covariance
+of the indicator vectors by $(1-n/N)/n$. Substituting $Q=n M$ gives
 
 $$
 \widehat V_{\mathrm{plugin}}=qM/n,\qquad
@@ -125,195 +173,258 @@ $$
 \tag{M4.2}
 $$
 
-The second rule is selected by `bias_correction = "binomial_bc"`.
-Relative to each no-FPC matrix, the multipliers are $q$ and $1-n/N$,
-respectively. [Sampling uncertainty in site-level proportions](m1-statistical-foundations.html) explains the scalar
-sampling factor, and [Covariance for overlapping binary indicators](m3-multivariate-sur-covariance.html) shows its
-extension to a vector of observations. Substituting $Q=n\,M$ into the M3
-formulas gives M4.2.
+For example, sampling ten students from twenty gives $q=10/19$.
+The corrected estimate uses $1-10/20=1/2$ on $M/9$. The covariance
+object records the conventional $q$ in `fpc_variance_multiplier`
+and the multiplier it actually used in `variance_multiplier_applied`.
+Neither choice changes `n_eff`.
 
-Both rules multiply the entire matrix, preserving positive
-semidefiniteness and the simplex identity $\widehat V\mathbf1=0$.
-A census $N=n$ has zero sampling covariance, including $N=n=1$.
-Otherwise `binomial_bc` requires $n>1$. The covariance object's
-`fpc_variance_multiplier` records $q$, while
-`variance_multiplier_applied` records the factor used by its selected
-rule. FPC does not change `n_eff`.
+Observing the entire roster removes sampling uncertainty for this
+target, including when $n=N=1$. Outside a census the corrected matrix
+requires $n>1$. See
+[Sampling uncertainty in site-level proportions](m1-statistical-foundations.html)
+for the choice of population,
+[Binomial standard errors and transformations](m2-scalar-se-binomial.html)
+for the scalar multipliers and
+[Covariance for overlapping binary indicators](m3-multivariate-sur-covariance.html)
+for its extension to a vector of indicators.
 
 # 4. Why the matrix is singular
 
-Because category proportions sum to one, their total has no sampling
-variation. Algebraically, $M\mathbf1=0$. Each zero-count category also
-contributes a zero row and column to the empirical matrix. A zero observed
-count does not establish that the population probability is zero or that
-the category is impossible.
+Across repeated samples, the sum of the category proportions is
+always one. Its covariance with any one proportion is therefore zero.
+Writing $\mathbf{1}$ for a vector of ones, we have $M\mathbf{1}=0$.
+This explains why the rows sum to zero even when every category
+appears. A category with zero observations also contributes an
+entire row and column of zeros to $M$.
 
-Let $S=\#\{k:C_{jt,k}>0\}$ be the observed positive support. To see why the
-rank is $S-1$, consider any vector $a$ and put
-$\bar a=\sum_k\hat\pi_k a_k$. Then
+How much does each empty category reduce the rank? Let $S$ count the
+categories with positive counts. For any vector of coefficients $a$,
+put $\bar a=\sum_k\hat\pi_k a_k$. Then
 
 $$
 a^\top M a=\sum_k\hat\pi_k(a_k-\bar a)^2.
 $$
 
-This is nonnegative and is zero exactly when $a$ is constant over the
-positive-support categories; values outside that support are unrestricted.
-There are therefore $S-1$ independent directions with variation. Full
-support gives rank $K-1$, and a single observed category gives rank zero.
-A positive whole-matrix multiplier preserves this mathematical rank.
+This weighted variance is nonnegative, so $M$ is positive semidefinite.
+It is zero precisely when all $S$ categories present in the sample
+receive the same coefficient. Each of the $K-S$ absent categories
+can have any coefficient. The null space thus has dimension
+$1+(K-S)$ and the rank is $S-1$. When all categories appear the
+rank is $K-1$. When only one appears it is zero.
 
-Scenario C records `positive_support = S` and `matrix_rank = S - 1`
-without estimating rank from eigenvalues. The recorded value describes
-the empirical support even when a census multiplier makes the actual
-matrix zero. In that case the actual matrix rank is zero, while the
-recorded `matrix_rank` can remain positive. Check `sampling_design` and
-`sampling_fraction` along with the matrix when interpreting that value.
+A positive multiplier in M4.2 preserves this rank and the zero row
+sums. At a census, however, the multiplier is zero and the sampling
+covariance matrix has rank zero. In both cases `positive_support`
+records $S$ and `matrix_rank` records $S-1$. Thus at a census the
+recorded rank exceeds the numerical rank if at least two categories
+have positive counts. With just one such category both ranks are zero.
+Check `sampling_design` and `sampling_fraction` to identify a census.
+For overlapping indicators in Scenario B, `matrix_rank` instead gives
+the numerical rank of the returned matrix.
 
-The constructor checks PSD, the simplex identity, and the recorded
-support-rank relation. Scenario C records `psd_repair = "none"` because
-no projection or other repair is applied. A singular matrix can still be
-used to compute the variance of a linear contrast as
-$a^\top\widehat V a$; this calculation needs no matrix inverse.
+The constructor checks positive semidefiniteness, zero row sums
+and the relation between the two recorded fields. Scenario C uses
+no matrix repair (`psd_repair = "none"`). Singularity poses no
+problem for a contrast such as $\hat\pi_r-\hat\pi_s$. Its estimated
+variance is $a^\top\widehat V a$ with coefficients $1$ and $-1$
+for those categories and zero elsewhere. This calculation needs
+no matrix inverse.
 
 # 5. Matrix scale and category-specific standard errors
 
-The returned covariance has `vcov_method = "multinomial"` and
-`vcov_scale = "raw"`: it describes the vector of `theta_raw` proportions.
-The row's `theta_hat` and `se` use the selected transformation, which is
-arcsine by default [@lee_2026_sitemix]. Align matrix coordinates using
-`V[[i]]$indicator_order`, and distinguish `se_raw^2` from transformed
-`se^2` when comparing the diagonal with scalar uncertainty.
+For a contrast of proportions, read the rows and columns of
+`as.matrix(est$V[[i]])` in the order given by
+`est$V[[i]]$indicator_order`. In Scenario C the object records
+`vcov_method = "multinomial"` and `vcov_scale = "raw"`. The matrix
+describes the proportions in `theta_raw`. The reported estimates
+`theta_hat` and their standard errors `se` are on the scale named
+by `estimate_scale`, by default the arcsine square-root scale
+[@lee_2026_sitemix].
 
-For interior categories, the diagonal agrees with `se_raw^2`. At a
-boundary, $C_k=0$ or $C_k=n$, the empirical matrix keeps an exact zero row
-and column. The default Wilson option instead assigns each boundary
-category a scalar uncertainty surrogate. This can make `se_raw` positive
-while its matrix diagonal stays zero, preserving the simplex identity.
-With no boundary surrogate the object records
-`diag_contract = "row_se_raw_squared"`; with Wilson boundary uncertainty
-it records `"row_se_raw_squared_except_boundary_surrogates"` and
-`matrix_boundary_rule = "simplex_preserve"`. At a census, the scalar
-surrogates also become zero. Agresti--Coull boundary uncertainty is not
-supported for `vjt = TRUE`.
+For a category with $0<C_k<n$, the corresponding diagonal entry
+equals `se_raw^2`. Why can they differ for an empty category? Consider
+the two calculations a researcher might make for that category.
 
-With `binomial_bc`, the covariance object's `variance_rule` and applied
-multiplier are uniform across all coordinates, including zero rows and
-columns. A boundary category's scalar calculation can still use the
-plug-in or Wilson rule; its Wilson surrogate uses the conventional $q$
-when FPC is supplied. The validator allows this scalar/matrix rule
-difference only where the matrix row and column are exactly zero.
-Replacing a zero matrix diagonal with a positive scalar surrogate would
-destroy the simplex row-sum constraint.
+* **Its share taken alone.** We can count each student as belonging
+  to the category or to its complement. At $C_k=0$ or $C_k=n$, the
+  default Wilson calculation can give a positive `se_raw`. We have
+  observed only one of the two outcomes in this sample.
+* **Its share as part of the composition.** The plug-in covariance
+  has a zero row and column at either boundary. Replacing just that
+  diagonal with a positive variance would imply that the sum of the
+  proportions varies across samples.
 
-# 6. Check the estimates on simulated categories
+Without a boundary substitute the covariance object records
+`diag_contract = "row_se_raw_squared"`. For a Wilson boundary SE it
+records `"row_se_raw_squared_except_boundary_surrogates"` and
+`matrix_boundary_rule = "simplex_preserve"`. If you want an
+Agresti–Coull boundary SE when a category is empty or contains all
+students, request separate estimates with `vjt = FALSE`. A logit
+is undefined at either boundary.
 
-The example assigns a simulated primary language to each row of
-`prek_sim`, a simulated 50-site pre-kindergarten panel. The category
-probabilities are example settings; the resulting proportions describe
-no real children, sites, or programs. The fixed seed makes the offline
-calculation reproducible.
+With `binomial_bc`, the matrix uses the same `variance_rule` and
+applied multiplier for every category. The separate calculation
+for a boundary proportion can still use the plug-in rule or the
+Wilson substitute. Under finite-population sampling, the Wilson
+variance uses $q$, even when the matrix uses $1-n/N$. The package
+allows the rules to differ only where the entire matrix row and
+column are zero. At a census the Wilson SE also falls to zero.
 
-The checks below verify that raw proportions sum to one, matrix rows
-sum to zero, and the recorded method, scale, support rank, and matrix
-variance rule agree with the Scenario C calculation.
+# 6. An example with simulated categories
 
-```{r invariants}
-data(prek_sim, package = "sitemix")
-language_data <- transform(
-  prek_sim,
-  primary_language = sample(c("english", "spanish", "other"),
-                            nrow(prek_sim), replace = TRUE,
-                            prob = c(0.70, 0.25, 0.05))
-)
-est <- sm_estimate(
-  subset(language_data, year == 2024),
-  family    = "multinomial",
-  indicator = "primary_language",
-  vjt       = TRUE
-)
-V1 <- as.matrix(est$V[[1L]])
+We add a simulated primary language to each student record in
+`prek_sim`, then select 2024. The panel contains 50 simulated
+pre-kindergarten sites. The three language probabilities below
+are choices for this illustration. We set the seed before assigning
+languages so the example can be repeated. Here is the matrix for S001 and its row
+sums.
 
-# Raw proportions sum to one in each site-year
-per_site <- aggregate(theta_raw ~ site_id, data = est, FUN = sum)
-stopifnot(all(abs(per_site$theta_raw - 1) < 1e-12))
+```{r language}
+library(sitemix)
+library(dplyr)
 
-# The empirical covariance has zero row sums
-stopifnot(max(abs(rowSums(V1))) < 1e-12)
+set.seed(1)
+languages <- prek_sim |>
+  mutate(
+    primary_language = sample(
+      c("english", "spanish", "other"),
+      size = n(),
+      replace = TRUE,
+      prob = c(0.70, 0.25, 0.05)
+    )
+  ) |>
+  filter(year == 2024)
 
-# Check the recorded method and scale
-stopifnot(est$V[[1L]]$vcov_method == "multinomial")
-stopifnot(est$V[[1L]]$vcov_scale == "raw")
-stopifnot(est$V[[1L]]$psd_repair == "none")
+est <- languages |>
+  sm_estimate(
+    family = "multinomial", indicator = "primary_language", vjt = TRUE
+  )
 
-# Check the analytic support rank
-stopifnot(est$V[[1L]]$matrix_rank == est$V[[1L]]$positive_support - 1L)
+est |>
+  filter(site_id == "S001") |>
+  select(site_id, indicator, n, theta_raw)
 
-# Check the global matrix variance rule and multiplier
-stopifnot(length(unique(est$V[[1L]]$variance_rule)) == 1L)
-stopifnot(length(unique(est$V[[1L]]$variance_multiplier_applied)) == 1L)
+s001_matrix <- as.matrix(est$V[[1]])
+s001_matrix
+rowSums(s001_matrix)
 ```
 
-The two sum checks use an absolute tolerance of `1e-12` for this example.
-They compare observed proportions and their estimated covariance; they
-do not check the unknown population probabilities. The constructor
-separately uses matrix-scale tolerances for its numerical checks.
+At S001 the nine simulated records include seven labeled `english`,
+none labeled `other` and two labeled `spanish`. The matrix follows
+this alphabetical order even though `other` came last in the call to
+`sample()`. Its second row and column are zero. The two proportions
+that vary have equal estimated variances and a covariance of the
+same magnitude with the opposite sign. One more student in one of the two
+groups means one fewer in the other, and so each row sums to zero.
 
 ## A zero-count category and a census
 
-The following complete counts have two observed categories and one
-zero-count category. The ordinary estimate illustrates the scalar Wilson
-exception. Treating the same 20 students as a census makes all sampling
-uncertainty zero while retaining the analytic support rank.
+Return to the ten students. We can hold the counts of `r`, `s` and
+`t` at six, four and zero and change one fact about how students
+were counted.
 
-```{r support-and-census}
-category_counts <- data.frame(
-  site_id = "example", year = 2024, n_jt = 20L,
-  c_jt_a = 10L, c_jt_b = 10L, c_jt_c = 0L
+* In [Scenario B](m3-multivariate-sur-covariance.html), two students
+  have both `r` and `s`. The estimated covariance of the proportions
+  is $(2/10-0.6\times0.4)/10=-0.004$.
+* Here each student contributes to exactly one category. The joint
+  count is necessarily zero, giving $(0-0.6\times0.4)/10=-0.024$.
+  Both diagonal entries for `r` and `s` are 0.024. For their
+  difference the estimated variance is
+  $0.024+0.024-2(-0.024)=0.096$.
+
+Both examples use the default plug-in calculation without
+a finite-population correction. For the empty category `t`, the raw Wilson SE
+is about 0.07080. In B its square enters the diagonal for the
+constant indicator. In C the diagonal stays zero.
+
+```{r empty-category, fig.height = 4.2, fig.alt = "Covariance matrix for r, s and t as categories. The variances of r and s are 0.024, their covariance is -0.024, and the row and column of t are zero."}
+counts <- tibble(
+  site_id = "S", year = 2024, n_jt = 10,
+  c_jt_r = 6, c_jt_s = 4, c_jt_t = 0
 )
-observed <- sm_estimate(
-  category_counts, family = "multinomial", from_counts = TRUE,
-  indicators = c("a", "b", "c"), vjt = TRUE
-)
-census <- sm_estimate(
-  category_counts, family = "multinomial", from_counts = TRUE,
-  indicators = c("a", "b", "c"), fpc = 20L, vjt = TRUE
-)
-V_observed <- as.matrix(observed$V[[1L]])
-V_census <- as.matrix(census$V[[1L]])
-zero_category <- which(observed$indicator == "c")
-stopifnot(all(V_observed["c", ] == 0),
-          all(V_observed[, "c"] == 0),
-          observed$se_raw[zero_category] > 0)
-stopifnot(all(V_census == 0), all(census$se_raw == 0),
-          all(census$se == 0), census$V[[1L]]$matrix_rank == 1L)
-data.frame(
-  estimate = c("observed sample", "census"),
-  positive_support = c(observed$V[[1L]]$positive_support,
-                       census$V[[1L]]$positive_support),
-  recorded_rank = c(observed$V[[1L]]$matrix_rank,
-                    census$V[[1L]]$matrix_rank),
-  actual_matrix_rank = c(qr(V_observed)$rank, qr(V_census)$rank),
-  zero_category_se_raw = c(observed$se_raw[zero_category],
-                           census$se_raw[zero_category])
-)
+
+sampled <- counts |>
+  sm_estimate_from_counts(
+    family = "multinomial", indicators = c("r", "s", "t"), vjt = TRUE
+  )
+sm_plot_covariance(sampled)
 ```
 
-Both rows record positive support two and analytic rank one. The census
-matrix has actual rank zero. In the ordinary estimate, the positive
-scalar uncertainty for category c does not change its zero covariance
-row or column.
+The covariance of `r` and `s` is as large in magnitude as their variances, which
+means a correlation of $-1$. The zeros for `t` follow from the count of zero.
+
+What changes if our target is just the ten students whose records we have? We
+declare a census with `fpc = 10` and compare the two matrices.
+
+```{r census}
+census <- counts |>
+  sm_estimate_from_counts(
+    family = "multinomial", indicators = c("r", "s", "t"),
+    fpc = 10, vjt = TRUE
+  )
+
+bind_rows("sample" = sampled, "census" = census, .id = "design") |>
+  filter(indicator == "t") |>
+  mutate(
+    categories_present = V[[1]]$positive_support,
+    recorded_rank = V[[1]]$matrix_rank,
+    actual_rank = qr(as.matrix(V[[1]]))$rank,
+    .by = design
+  ) |>
+  select(design, categories_present, recorded_rank, actual_rank, se_raw)
+```
+
+The same two categories appear under either sampling assumption, so
+`recorded_rank` is 1 in both rows. If the ten students are independent draws,
+the matrix has rank 1 and the separate SE for `t` is 0.0708. If they are the
+entire target population, the same proportions have no sampling variance. The
+matrix is zero, with rank 0, and so is the SE for `t`.
+
+## A corrected matrix and a boundary SE
+
+Finally suppose the ten students are a simple random sample drawn
+without replacement from a roster of twenty. We keep the same counts
+and request `bias_correction = "binomial_bc"`. Equation M4.2 gives
+$(1-10/20)M/9$. The estimated covariance between the first two
+proportions is now $-0.6\times0.4/(2\times9)$, about $-0.01333$.
+The matrix uses a multiplier of $1/2$ throughout. For `t` the
+separate Wilson variance uses $q=10/19$, giving a raw SE of about
+$0.07080\sqrt{10/19}\approx 0.05136$.
+
+```{r half-sampled}
+half_sampled <- counts |>
+  sm_estimate_from_counts(
+    family = "multinomial", indicators = c("r", "s", "t"),
+    fpc = 20, bias_correction = "binomial_bc", vjt = TRUE
+  )
+
+half_sampled |>
+  mutate(
+    raw_variance = se_raw^2,
+    matrix_diagonal = diag(as.matrix(V[[1]]))
+  ) |>
+  select(indicator, raw_variance, matrix_diagonal, variance_multiplier_applied)
+```
+
+For `r` and `s`, `raw_variance` and `matrix_diagonal` agree.
+For `t` they are about 0.00264 and zero. Adding 0.00264 to that
+diagonal would give the sum of the three shares an estimated
+variance of 0.00264. We know the sum is one for every sample.
 
 # 7. Where to go next
 
--   [Covariance for overlapping binary indicators](m3-multivariate-sur-covariance.html)
-    — covariance for overlapping binary indicators observed on the
-    same students.
--   [Sampling uncertainty from published aggregates](m5-aggregate-engines.html)
-    for separate published marginal rates, whose cross-covariance is
-    unidentified without joint information. D1 uses a working-independence
-    assumption; Scenario C requires student rows or complete category counts
-    defining a common composition.
--   [Analyzing overlapping indicators and mutually exclusive categories](a4-multivariate-multinomial.html)
-    for examples of interpreting the estimates and covariance together.
+If the school supplies only the two totals and says nothing about
+overlap, we cannot choose between the two covariances above.
+[Sampling uncertainty from published aggregates](m5-aggregate-engines.html)
+explains the working independence assumption used in D1. Its
+off-diagonal zero represents an assumption about covariance.
+In Scenario C the categories imply a *joint count* of zero.
+The resulting estimated covariance here is negative.
+
+With joint counts, see
+[Covariance for overlapping binary indicators](m3-multivariate-sur-covariance.html).
+For an analysis using both types of data, see
+[Analyzing overlapping indicators and mutually exclusive categories](a4-multivariate-multinomial.html).
 
 # References

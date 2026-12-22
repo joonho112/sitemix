@@ -1,4 +1,4 @@
-# Independent scalar formula oracles for the Phase 3 characterization gate.
+# Independent scalar formula oracles for the characterization tests.
 #
 # These helpers deliberately use only base/statistical primitives. They do not
 # call sitemix functions, including unexported helpers, so that they can detect

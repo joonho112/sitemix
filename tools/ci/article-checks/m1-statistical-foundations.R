@@ -1,0 +1,31 @@
+# At S001 one of nine students was eligible in 2024.
+after("repeated-samples", {
+  p <- dbinom(0:9, 9, 1 / 9)
+  drawn <- ggplot2::layer_data(ggplot2::last_plot())
+  verify("m1-new-1", isTRUE(all.equal(drawn$y, p)))
+  verify("m1-new-2", isTRUE(all.equal(sqrt(sum(drawn$y * (drawn$x / 100 - 1 / 9)^2)), sqrt(8 / 9^3))))
+  verify("m1-new-3", identical(round(drawn$y[1:3], 2), c(0.35, 0.39, 0.19)))
+})
+
+after("s001", {
+  flags <- sm_diagnose(sampled, level = "row", verbose = FALSE)
+  verify("m1-02-1.1", nrow(sampled) == 1L)
+  verify("m1-02-1.2", all(is.finite(sampled$theta_hat)))
+  verify("m1-02-2.1", all(c("theta_hat", "se", "estimate_scale") %in% names(sampled)))
+  verify("m1-02-3.1", identical(unique(sampled$estimate_scale), "arcsine"))
+  verify("m1-02-4.1", all(is.finite(sampled$se)))
+  verify("m1-02-5.1", all(sampled$se >= 0))
+  verify("m1-02-6.1", all(c("flag_small_n", "flag_zero_cell") %in% names(flags)))
+  verify("m1-02-7.1", all(flags$diag_severity %in% c("ok", "note")))
+  verify("m1-02-8.1", sampled$n == 9L)
+  verify("m1-02-8.2", abs(sampled$theta_raw - 1 / 9) < 1e-12)
+  verify("m1-02-8.3", abs(sampled$se - 1 / 6) < 1e-12)
+  verify("m1-02-8.4", sampled$V[[1]]$vcov_scale == "arcsine_delta")
+  verify("m1-02-8.5", abs(as.matrix(sampled$V[[1]])[1, 1] - sampled$se^2) < 1e-12)
+  verify("m1-new-4", isTRUE(all.equal(sampled$se_raw, sqrt((1 / 9) * (8 / 9) / 9))))
+  verify("m1-new-5", identical(c(complete$se_raw, complete$se), c(0, 0)))
+  verify("m1-new-6", isTRUE(
+    all.equal(c(complete$theta_raw, complete$theta_hat), c(sampled$theta_raw, sampled$theta_hat))
+  ))
+  verify("m1-new-7", isTRUE(all.equal(as.matrix(sampled$V[[1]])[1, 1], 1 / 36)))
+})

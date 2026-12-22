@@ -1,11 +1,10 @@
 ---
 title: "Checking estimates and handling suppressed data"
 author: "JoonHo Lee (jlee296@ua.edu)"
-date: "2026-07-12"
 abstract: >
-  Check site estimates, standard errors, and covariance matrices with
-  `sm_diagnose()`. Examine suppression and denominator thresholds in
-  published input data with `sm_suppression_report()`.
+  Of 50 sites, four enrolled fewer than 10 students and 33 enrolled
+  fewer than 30. Which sites did we count twice? We trace each flag to
+  its source and examine what we can report when a count is withheld.
 output:
   rmarkdown::html_vignette:
     toc: true
@@ -20,241 +19,328 @@ bibliography: references.bib
 csl: apa.csl
 ---
 
-```{r setup, include = FALSE, error = FALSE}
+```{r setup, include = FALSE, error = FALSE, purl = FALSE}
 knitr::opts_chunk$set(
   echo = TRUE, results = "markup", comment = "#>", collapse = TRUE,
-  message = FALSE, warning = FALSE, error = FALSE,
-  fig.width = 7, fig.height = 4.5, fig.retina = 2, dpi = 144,
-  fig.align = "center", out.width = "100%"
+  message = FALSE, warning = TRUE, error = FALSE,
+  fig.width = 7, fig.height = 4.5, dpi = 125,
+  fig.retina = if (identical(Sys.getenv("IN_PKGDOWN"), "true")) 2 else 1,
+  fig.align = "center", out.width = "100%",
+  eval = rlang::is_installed(c("dplyr (>= 1.1.1)", "ggplot2 (>= 3.4.0)"))
 )
-options(warn = 2)
-set.seed(
-  1L, kind = "Mersenne-Twister", normal.kind = "Inversion",
-  sample.kind = "Rejection"
-)
+```
+
+In 2024, what proportion of students at each site were eligible for free or
+reduced-price meals (FRPM)? We can answer this question for all 50 sites in
+`prek_sim`, a simulated study of pre-kindergarten enrollment. We will use
+these records to check how many students enter each estimate. We then
+repeat the check with published counts, some of which we deliberately
+withhold.
+
+# How many estimates need attention?
+
+We begin with the [first analysis](a1-getting-started.html), one record
+per student and one estimate per site. `sm_plot_se()` plots each standard
+error (SE) against the number of students behind it.
+
+```{r estimates}
+#| fig.alt: >
+#|   Scatterplot of the standard error against the number of students for 50
+#|   sites. Four triangles mark sites with 8 or 9 students, below both
+#|   thresholds. The 29 squares mark sites with 10 to 29 students, below the
+#|   reporting threshold only. The 17 circles mark sites with 33 to 103
+#|   students.
 library(sitemix)
-data(prek_sim, package = "sitemix")
+library(dplyr)
+
+students <- prek_sim |>
+  filter(year == 2024)
+
+est <- sm_estimate(students, family = "binomial", indicator = "frpm")
+
+sm_plot_se(est)
 ```
 
-We check estimates of free and reduced-price meal participation (FRPM)
-at each site in 2024. The `prek_sim` data describe 50 simulated
-pre-kindergarten sites; the results illustrate calculations rather than
-findings about real children or programs. For the first estimation call,
-see [Getting started](a1-getting-started.html).
+The figure sorts the sites into three groups. Triangles are below both
+thresholds, 10 and 30 students. Squares are below the second only. To count
+them, we ask `sm_diagnose()` for one row per estimate.
 
-# Check the estimates as a group
+```{r flags}
+flags <- sm_diagnose(est, level = "row", verbose = FALSE)
 
-First estimate each site's proportion and standard error:
-
-```{r setup-est}
-est <- sm_estimate(
-  subset(prek_sim, year == 2024),
-  family    = "binomial",
-  indicator = "frpm"
-)
+flags |>
+  count(flag_small_n, flag_below_accountability, name = "sites")
 ```
 
-The default `sm_diagnose()` call returns one row describing the entire
-result. Start with the number of estimates, their standard errors, and
-the counts flagged by the denominator thresholds:
-
-```{r diagnose-summary}
-diag_s <- sm_diagnose(est, verbose = FALSE)
-class(diag_s)
-print(as.data.frame(diag_s)[, c(
-  "n_cells", "n_flag_small_n", "n_flag_below_accountability",
-  "scalar_uncertainty_finite", "scalar_se_positive",
-  "indicator_scale_consistent", "diag_severity"
-)], row.names = FALSE)
-```
-
-Here `n_cells` is 50: one estimate per site. `scalar_uncertainty_finite`
-checks identified estimates and standard errors; intentionally missing
-suppression results are counted separately. `indicator_scale_consistent`
-checks that each indicator uses one estimate scale. Passing these checks
-does not establish that a particular subsequent model is appropriate.
-
-`scalar_se_positive` is `FALSE` for an exact census under simple random
-sampling without replacement (SRSWOR), because its sampling standard
-error is zero. Such rows receive a `zero_uncertainty_census` note. Keep
-them distinguishable from unexplained zero standard errors, and do not
-give zero-SE rows ordinary inverse-variance weights.
-
-# Find rows that need attention
-
-Use `level = "row"` to locate the estimates behind the summary counts.
-It returns one row per site-year-indicator, retaining the estimates and
-adding diagnostic columns:
-
-```{r diagnose-row}
-diag_r <- sm_diagnose(est, level = "row", verbose = FALSE)
-class(diag_r)
-head(as.data.frame(diag_r)[, c(
-  "site_id", "n", "flag_small_n", "flag_below_accountability",
-  "flag_zero_cell", "flag_suppressed", "diag_severity", "diag_notes"
-)], 5)
-```
-
-The flags identify different reasons to inspect a row:
+Four sites have fewer than 10 students and 33 have fewer than 30. The four
+are included in the 33. Thus 17 sites have at least 30 students.
 
 | Flag | Meaning |
 |---|---|
 | `flag_small_n` | The denominator is below the estimation call's `min_n` (default 10). |
 | `flag_below_accountability` | The denominator is below `accountability_n` (default 30). |
 | `flag_zero_cell` | The observed numerator is zero or equals the denominator. It is `NA` when suppression hides the numerator. |
-| `flag_suppressed` | The published input row was identified as suppressed; individual-student input has no such rows. |
+| `flag_suppressed` | The published input row was identified as suppressed. Student records have no such rows. |
 
-Read `diag_notes` alongside `diag_severity`. The severity uses the
-following priority; the first applicable level is reported:
+The table also explains each flag. S002, with ten students, falls below only
+the second threshold, because both comparisons use a strict inequality.
+
+```{r notes}
+flags |>
+  select(site_id, n, diag_severity, diag_notes) |>
+  head(4)
+```
+
+Read `diag_notes` for all the reasons a row was flagged. The most severe
+one determines `diag_severity`, in the order shown below.
 
 | Severity | Examples of the conditions recorded |
 |---|---|
-| `error` | Unexplained nonpositive SE, mixed scales within an indicator, inconsistent smoothing information, or a matrix no longer matching same-scale SEs. |
-| `warning` | Suppressed-missing or variance-sensitivity rows, an estimate/covariance scale mismatch, or mixed smoothing-to-matrix scale relations. |
-| `note` | Small denominators, boundary proportions, reporting thresholds, or an exact SRSWOR census. |
+| `error` | An SE of zero without an explanation, mixed scales within an indicator, inconsistent smoothing information, or a matrix that no longer matches SEs on the same scale. |
+| `warning` | A suppressed row, a covariance matrix on a different scale from the estimates, or mixed relations between smoothed SEs and the matrix. |
+| `note` | Small denominators, proportions of 0 or 1, reporting thresholds, or a census. |
 | `ok` | None of the preceding conditions applies. |
 
-These values are returned data. A `diag_severity` value of `"warning"`
-does not mean that the call emitted an R warning. Similarly,
-`diag_warnings` and `diag_errors` contain diagnostic labels rather than
-conditions raised by the call. `sm_diagnose()` validates the input first,
-so an invalid object may stop the call before any table is returned.
-`verbose = FALSE` suppresses the printed summary, not validation errors.
+These are labels in a table. R may also signal a warning or an error during
+the call. For example, the function stops if its input is not a valid
+estimate object, even with `verbose = FALSE`.
 
-# Check covariance matrices and their scales
+## Is every standard error usable?
 
-When estimates include `V` (`vjt = TRUE`), `level = "vcov"` returns one
-row per site-year covariance matrix. For overlapping FRPM and SNAP
-indicators, request the matrices during estimation:
+Without `level`, the function summarizes all the estimates in one row.
 
-```{r diagnose-vcov}
-est_b <- sm_estimate(
-  subset(prek_sim, year == 2024),
-  family     = "multivariate",
-  indicators = c("frpm", "snap"),
-  vjt        = TRUE
-)
-diag_v <- sm_diagnose(est_b, level = "vcov", verbose = FALSE)
-class(diag_v)
-head(as.data.frame(diag_v)[, c(
-  "site_id", "K", "min_eigenvalue", "psd_tol", "v_valid",
-  "estimate_scale", "vcov_scale", "estimate_vcov_scale_compatible",
-  "diag_severity"
-)], 5)
+```{r summary}
+sm_diagnose(est, verbose = FALSE) |>
+  select(n_cells, n_flag_small_n, n_flag_below_accountability,
+         scalar_uncertainty_finite, scalar_se_positive,
+         indicator_scale_consistent, diag_severity) |>
+  glimpse()
 ```
 
-Here `v_valid` is `TRUE`, but `estimate_vcov_scale_compatible` is
-`FALSE`: the default estimates use the arcsine scale, while these
-multivariate matrices stay on the raw probability scale. The diagnostic
-records this as a warning. Use estimates and a covariance matrix on
-compatible scales for a joint analysis; a valid matrix alone is not enough.
+We have 50 estimates (`n_cells`). The proportions and SEs are finite, all
+the SEs are positive, and each indicator uses a single scale. When a
+publisher withholds a count, the summary checks the estimates it can
+evaluate and counts suppressed rows separately.
 
-`min_eigenvalue` and `psd_tol` describe the positive-semidefinite check.
-A matrix with `min_eigenvalue < -psd_tol` fails input validation before
-diagnostics can summarize it. If smoothing has been used, also inspect
-`smoothing_v_relation` and `v_stale` to distinguish scale differences from
-a matrix that no longer matches the standard errors on its own scale.
-See [Understanding the returned estimates](m8-output-contract.html) for
-the scalar and matrix scale conventions.
+An SE of zero merits a closer look. If our target is the proportion on a
+roster and we observe everyone on it, there is no sampling uncertainty. In
+that case `scalar_se_positive` is false and `diag_notes` for the row
+includes `zero_uncertainty_census`. An inverse-variance weight would involve
+division by zero.
 
-# Examine suppression in published input
+## Which students did we lose?
 
-Before estimating published numerator/denominator pairs, use
-`sm_suppression_report()` to count suppressed rows and compare observed
-denominators with a reporting threshold. This example uses the companion
-counts from the simulated data, grouped by subgroup and year:
+A site can disappear at two different points. At estimation, the default
+`na_action = "drop_rows"` excludes students with a missing value on any
+requested indicator, and the function warns. If a site has no complete
+records in a year, it contributes no estimate for that year. Set
+`na_action = "error"` to stop at missing values.
+
+We can also drop sites ourselves after estimation. Here we keep only S001.
+The attribute `student_counts` of the summary has one row for each site in
+the original data.
+
+```{r student-counts}
+one_site <- est |>
+  filter(site_id == "S001") |>
+  sm_diagnose(verbose = FALSE)
+
+attr(one_site, "student_counts") |>
+  head(3)
+```
+
+At S001, all nine students contributed to the estimate. At S002 all ten did
+too, but we removed S002 when we selected S001. Its row has `dropped =
+FALSE` and `in_current = FALSE`. A site lost at estimation would have
+`n_complete = 0` and `dropped = TRUE`. Compare `n_input` with `n_complete`
+once per site and year, even when you estimate several indicators.
+
+The subset still carries identifiers for the other 49 sites. Before sharing
+a table, use `as.data.frame(est)` and select the rows and columns approved
+for release.
+
+# Can we use the covariance matrix with these estimates?
+
+A student can both qualify for meals and be enrolled in the Supplemental
+Nutrition Assistance Program (SNAP). To estimate the covariance, we ask
+for `V` with `vjt = TRUE`. With `level = "vcov"`, the diagnostic table has
+one row for each matrix.
+
+```{r covariance}
+both <- sm_estimate(
+  students,
+  family = "multivariate",
+  indicators = c("frpm", "snap"),
+  vjt = TRUE
+)
+
+matrices <- sm_diagnose(both, level = "vcov", verbose = FALSE)
+
+matrices |>
+  count(v_valid, estimate_scale, vcov_scale, estimate_vcov_scale_compatible)
+```
+
+All 50 matrices pass the numerical checks (`v_valid`), yet
+`estimate_vcov_scale_compatible` is false. The estimates in `theta_hat` are
+on the arcsine square-root scale. The matrices describe the proportions in
+`theta_raw`. For a difference in proportions, use `theta_raw` with these
+matrices.
+
+A valid matrix has no eigenvalue below zero, apart from rounding. At S001
+the smallest is 0.0101. The column `min_eigenvalue` reports it, and
+`psd_tol` gives the tolerance. If you have [smoothed the
+SEs](a7-variance-smoothing-and-frechet.html), check
+`smoothing_v_relation` and `v_stale` as well. Even on the right scale, the
+diagonal of a matrix can cease to agree with the variances you plan to use.
+See [Understanding the returned estimates](m8-output-contract.html).
+
+# What did the publisher release?
+
+We can check published counts before we estimate a single proportion.
+`sm_suppression_report()` groups the input rows by the variables in `by`.
+We use the counts for the same simulated sites, this time for all five
+years.
 
 ```{r suppression}
-counts_path <- system.file(
-  "extdata", "prek_sim_counts.rds",
-  package = "sitemix", mustWork = TRUE
-)
-counts <- readRDS(counts_path)
-d0 <- counts[, c("site_id", "year", "n_jt", "c_jt_frpm")]
-d0$indicator <- "frpm"
-d0$c_jt <- d0$c_jt_frpm
-d0$subgroup <- "all"
-d0 <- d0[c("site_id", "year", "subgroup", "indicator", "c_jt", "n_jt")]
+counts <- system.file("extdata", "prek_sim_counts.rds", package = "sitemix") |>
+  readRDS()
 
-report <- sm_suppression_report(
-  d0,
-  by              = c("subgroup", "year"),
-  numerator_col   = "c_jt",
-  denominator_col = "n_jt",
-  indicator_col   = "indicator",
-  subgroup_col    = "subgroup"
-)
-print(as.data.frame(report)[, c(
-  "subgroup", "year", "n_rows", "n_tier1", "n_tier2", "n_tier3",
-  "n_denominator_missing"
-)], row.names = FALSE)
+published <- counts |>
+  transmute(site_id, year, indicator = "frpm", c_jt = c_jt_frpm, n_jt)
+
+published |>
+  sm_suppression_report(by = "year") |>
+  select(year, n_rows, n_tier1, n_tier2, n_tier3, n_denominator_missing)
 ```
 
-The report's three tiers use suppression status and `accountability_n`
-(30 by default):
+In 2024 all 50 counts were available. The 33 sites below 30 and the
+remaining 17 now fall in separate groups. Each input row belongs to at most
+one of the following tiers.
 
 | Report column | Rows counted |
 |---|---|
-| `n_tier1` | Publisher-suppressed rows. |
+| `n_tier1` | Rows that the publisher suppressed. |
 | `n_tier2` | Rows that are not suppressed and have an observed denominator below the threshold. |
 | `n_tier3` | Rows that are not suppressed and have an observed denominator at or above the threshold. |
 
-These are counts of input rows, not children. Meeting the threshold alone
-does not establish that an estimate is suitable for publication or further
-analysis. Missing denominators are also counted separately.
+The threshold is `accountability_n`, by default 30. A row that meets it
+still needs to satisfy any other conditions the publisher places on
+release. An observed numerator, even zero, requires a positive denominator.
+With both counts missing and no flag, the default report increments
+`n_denominator_missing` and leaves the row out of all three tiers. This can
+explain a shortfall in their sum.
 
-The report's `min_n` argument is stored as an attribute; changing it does
-not change the tier counts. This differs from `sm_estimate(min_n = ...)`,
-which sets `flag_small_n`. It also differs from
-`sm_smooth_variance(scope = "tier2")`, which uses the fixed denominator
-range 11–29 among otherwise eligible rows, irrespective of
-`accountability_n`.
+Changing `min_n` changes the small-sample flag in `sm_estimate()`. The
+report merely records `min_n` as an attribute. A third convention applies
+to `sm_smooth_variance(scope = "tier2")`, which uses 11 through 29
+regardless of these two settings.
 
-For published data, supply a suppression flag column or use an existing
-`suppression_flag` column. A missing numerator with an observed positive
-denominator also identifies suppression. A missing denominator alone
-does not; a `suppression_when` predicate replaces the usual detection
-rules. The report describes these inputs and does not fill in hidden values.
+## What does a blank mean?
 
-When Tier 1 rows are present, inspect `sensitivity_role`,
-`sensitivity_numeric_variance_available`, and
-`sensitivity_requires_acknowledgement` before estimation. The older
-`upper_bound_*` columns remain available, but use the `sensitivity_*`
-names when reading the report. In the estimator:
+Suppose an asterisk means that the publisher withheld the count, and a blank
+means the count is available. Give the report and the estimator the same
+marker.
 
-- `suppression = "drop"` retains the row with missing estimates and SEs.
-- `suppression = "upper_bound"` requires `suppression_sensitivity_acknowledge = TRUE`,
-  `vst = "arcsine"`, and `anscombe = FALSE` when suppressed rows are
-  present. It leaves estimates and SEs missing and records a separate
-  variance-sensitivity scenario in `sensitivity_*` fields. With a hidden
-  denominator it provides no numeric sensitivity variance.
+```{r marker}
+#| fig.height: 2.6
+#| fig.alt: >
+#|   Dot plot of three sites with ten students each. Site A has an estimate of
+#|   10% and a standard error of 9.5 percentage points, and site B has 20% and
+#|   12.6. The row for site C reads withheld in both panels.
+flagged <- tribble(
+  ~site_id, ~c_jt, ~n_jt, ~suppression_flag,
+  "A",          1,    10, "",
+  "B",          2,    10, "",
+  "C",         NA,    10, "*"
+) |>
+  mutate(year = 2024L, indicator = "frpm")
 
-Suppressed rows cannot enter ordinary `V` matrices or Fréchet calculations;
-use `vjt = FALSE` when retaining them. For worked estimation examples, see
-[Published aggregates](a5-published-aggregates.html).
+rates <- sm_estimate_from_aggregates(
+  flagged,
+  family = "binomial",
+  suppression_flag_value = "*"
+)
 
-# Check the example results
-
-```{r audit}
-stopifnot(inherits(diag_s, "sitemix_diagnostics_summary"))
-stopifnot(inherits(diag_r, "sitemix_diagnostics_row"))
-stopifnot(inherits(diag_v, "sitemix_diagnostics_vcov"))
-stopifnot(nrow(diag_s) == 1L)  # one row summarizing the object
-stopifnot(nrow(diag_r) == 50L)  # one row per site-year-indicator
-stopifnot(diag_s$scalar_uncertainty_finite == TRUE)
-stopifnot(diag_s$scalar_se_positive == TRUE)
-stopifnot(diag_s$indicator_scale_consistent == TRUE)
+sm_plot_estimates(rates)
 ```
 
-# Using the results
+Site C stays in the result without an estimate, and the figure says so. An
+estimate of zero would be a point at 0%. Even without the asterisk, the
+missing numerator paired with a positive denominator would mark C as
+suppressed. Passing `suppression_flag_value = ""` here would flag A and B as
+well.
 
-Keep reporting flags and suppression status with the estimates when
-selecting rows for another analysis. [Downstream workflows](a8-downstream-workflows.html)
-shows how to carry the estimates, SEs, and scales together.
-[Variance smoothing and Fréchet](a7-variance-smoothing-and-frechet.html)
-explores optional sensitivity analyses; a high `flag_small_n` count alone
-is not a reason to replace the original standard errors.
-For the sampling assumptions behind the diagnostics, see
-[Statistical foundations](m1-statistical-foundations.html).
+Use `suppression_col` if the column has a different name. For text or
+factor values, supply the marker explicitly. For a logical column, `TRUE`
+means suppressed and you can omit the marker. Reverse the values first if
+`TRUE` means observed. [Estimating proportions from published
+aggregates](a5-published-aggregates.html) shows how to read such a file.
 
-# References
+A function supplied in `suppression_when` replaces the default rule. It
+receives the decoded logical `flag` and must still mark a missing numerator
+with a positive denominator. For example, `function(C, N, flag) is.na(C) |
+flag` also marks a row with both counts missing.
+
+## What if the publisher withheld the denominator too?
+
+At site R the publisher reports four students. At site S we know only
+that there were at most nine. Neither site reports how many students were
+eligible. Can we calculate a variance for either one?
+
+For an observed denominator, the default `suppression = "drop"` keeps
+the row and leaves its estimate and SE missing. We can also ask how large
+the binomial variance could be at that sample size. Use
+`suppression = "upper_bound"` with explicit acknowledgement,
+`vst = "arcsine"` and `anscombe = FALSE`.
+
+Exclude rows with hidden denominators from an ordinary analysis. To retain
+one for a sensitivity analysis, verify that the publisher suppressed it,
+mark it explicitly, and use `suppressed_n_strategy = "worst_case_bound"`.
+Set `suppressed_n_bound` to a documented positive integer no greater than
+`min_n`.
+
+```{r hidden-denominator}
+withheld <- tribble(
+  ~site_id, ~c_jt,       ~n_jt, ~suppression_flag,
+  "R",      NA_integer_,    4L, TRUE,
+  "S",      NA_integer_,    NA, TRUE
+) |>
+  mutate(year = 2024L, indicator = "frpm")
+
+scenario <- sm_estimate_from_aggregates(
+  withheld,
+  family = "binomial",
+  suppression = "upper_bound",
+  suppression_sensitivity_acknowledge = TRUE,
+  suppressed_n_strategy = "worst_case_bound",
+  suppressed_n_bound = 9L
+)
+
+scenario |>
+  select(site_id, n, theta_raw, se_raw, sensitivity_n, sensitivity_var_raw)
+```
+
+For R the largest value of $p(1-p)$ is $1/4$, so the variance at a sample
+size of four can be as large as $0.25/4 = 0.0625$. This is a sensitivity
+calculation. The estimate and its SE remain missing. For S it would be a
+mistake to divide by nine. If the actual size were three, the corresponding
+maximum would be three times as large. The function stores the bound of nine
+in `n` and leaves both sensitivity columns missing.
+
+The size flags compare the recorded `n` with each threshold. A bound of ten
+would escape `flag_small_n` at its default even if the true size were three.
+In the summary from `sm_diagnose()`, the minimum, median and maximum sample
+size use only observed denominators, here four.
+
+While suppressed rows are in the table, leave `vjt` and `fpc` at their defaults.
+These rows cannot enter either Fréchet calculation.
+
+# Which information should travel with the estimates? {#check-the-example-results}
+
+Keep the reporting flags, suppression status, and scale beside each
+estimate and SE.
+[Using estimates and covariance matrices in further analyses](a8-downstream-workflows.html)
+shows how to do this. A small site may warrant additional scrutiny.
+Before changing the SE, examine the [sampling assumptions](m1-statistical-foundations.html)
+and consider what a [sensitivity analysis](a7-variance-smoothing-and-frechet.html)
+would tell you.

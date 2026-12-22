@@ -289,7 +289,8 @@ test_that("public validation locks output columns while allowing audit payload",
   expect_false(any(c("V", "K") %in% names(output)))
 
   duplicate <- output
-  names(duplicate)[[18L]] <- names(duplicate)[[17L]]
+  # Deliberately corrupt stored names, bypassing the public replacement method.
+  attr(duplicate, "names")[[18L]] <- names(duplicate)[[17L]]
   duplicate_error <- rlang::catch_cnd(validate.sitemix_estimates(duplicate))
   expect_s3_class(duplicate_error, "sitemix_error_estimate_var_method")
   expect_match(conditionMessage(duplicate_error), "must use unique column names", fixed = TRUE)
@@ -297,7 +298,7 @@ test_that("public validation locks output columns while allowing audit payload",
   expect_identical(duplicate_error$actual, "framing")
 
   out_of_order <- output
-  names(out_of_order)[1:2] <- rev(names(out_of_order)[1:2])
+  attr(out_of_order, "names")[1:2] <- rev(names(out_of_order)[1:2])
   order_error <- rlang::catch_cnd(validate.sitemix_estimates(out_of_order))
   expect_s3_class(order_error, "sitemix_error_estimate_var_method")
   expect_match(conditionMessage(order_error), "columns are out of order", fixed = TRUE)

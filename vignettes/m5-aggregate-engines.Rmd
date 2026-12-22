@@ -1,12 +1,12 @@
 ---
 title: "Sampling uncertainty from published aggregates"
 author: "JoonHo Lee (jlee296@ua.edu)"
-date: "2026-07-12"
 abstract: >
-  Explain what published numerator and denominator counts identify.
-  The single-indicator calculation reuses binomial standard errors;
-  multiple marginals require an assumption about their covariance.
-  Suppressed values and unknown joint counts have different consequences.
+  A school reports two proportions. How precisely can we estimate
+  their difference if the school gives us only the two counts and
+  their denominators? We consider what the totals tell us about
+  each proportion, their covariance, and the effect of withholding
+  one count.
 output:
   rmarkdown::html_vignette:
     toc: true
@@ -21,290 +21,377 @@ bibliography: references.bib
 csl: apa.csl
 ---
 
-```{r setup, include = FALSE, error = FALSE}
+```{r setup, include = FALSE, error = FALSE, purl = FALSE}
 knitr::opts_chunk$set(
   echo = TRUE, results = "markup", comment = "#>", collapse = TRUE,
-  message = FALSE, warning = FALSE, error = FALSE,
-  fig.width = 7, fig.height = 4.5, fig.retina = 2, dpi = 144,
-  fig.align = "center", out.width = "100%"
+  message = FALSE, warning = TRUE, error = FALSE,
+  fig.width = 7, fig.height = 4.5, dpi = 125,
+  fig.retina = if (identical(Sys.getenv("IN_PKGDOWN"), "true")) 2 else 1,
+  fig.align = "center", out.width = "100%",
+  eval = rlang::is_installed(c("dplyr (>= 1.1.1)", "ggplot2 (>= 3.4.0)"))
 )
-options(warn = 2)
-set.seed(
-  1L, kind = "Mersenne-Twister", normal.kind = "Inversion",
-  sample.kind = "Rejection"
-)
-capture_expected_sitemix_warning <- function(expr, expected_class) {
-  captured <- list()
-  value <- withCallingHandlers(
-    force(expr),
-    sitemix_warning = function(condition) {
-      captured[[length(captured) + 1L]] <<- condition
-      invokeRestart("muffleWarning")
-    }
-  )
-  stopifnot(
-    length(captured) <= 1L,
-    all(vapply(captured, inherits, logical(1), expected_class))
-  )
-  observations <- getOption("sitemix.vignette.warning_observations", list())
-  observations[[length(observations) + 1L]] <- list(
-    expected_class = expected_class,
-    count = length(captured)
-  )
-  options(sitemix.vignette.warning_observations = observations)
-  value
-}
-library(sitemix)
+# Building the package runs all articles in one session. Show the warning that
+# appears once in a session here too.
+assign("warned", FALSE, environment(sitemix:::.sm_warn_working_independence_default))
 ```
 
-A published table can preserve enough information to estimate individual
-proportions while omitting the joint observations needed for their covariance.
-The D0 and D1 aggregate calculations address these two cases. The equations
-below describe observed, identified counts; suppression handling is discussed
-separately. Examples use counts derived from the fully simulated `prek_sim`
-data and do not describe real children or programs.
+At site S001 in 2024, one of nine students was eligible for free or
+reduced-price meals and two were enrolled in SNAP. Suppose the site
+publishes just these totals. We know the difference between the
+observed proportions, $2/9-1/9=1/9$. What would we need to estimate
+the standard error (SE) of that difference?
 
-# Information in the input
+Even if we know that the same nine students contributed to both counts,
+we do not know whether the student eligible for meals was also enrolled
+in SNAP. Two tables have these totals. In the first, no student meets both
+criteria.
 
-D0 contains one numerator and denominator per site-year for one indicator.
-D1 contains several marginal numerators and denominators, with no joint
-counts supplied to the estimator. Each D1 marginal can have its own
-$n_{jt,k}$. A common denominator value does not establish common sampled units.
+| Overlap of zero | In SNAP | Not in SNAP | Total |
+|:--|--:|--:|--:|
+| Eligible for meals | 0 | 1 | 1 |
+| Not eligible | 2 | 6 | 8 |
+| Total | 2 | 7 | 9 |
 
-In long form, `indicator` labels the marginal and `c_jt`, `n_jt` contain its
-counts. Wide form uses `c_jt_<indicator>` and either a shared `n_jt` or
-`n_jt_<indicator>` columns. Both forms describe the same quantities:
+In the second, the eligible student is also enrolled in SNAP.
 
-| Symbol | Meaning | Input or output |
-|:-------|:--------|:----------------|
-| $C_{jt}^{\mathrm{agg}}$ | D0 numerator, $0\le C\le n$ | input numerator |
-| $n_{jt}^{\mathrm{agg}}$ | D0 positive integer denominator | input denominator |
-| $C_{jt,k}$ | D1 marginal numerator | input numerator for indicator $k$ |
-| $n_{jt,k}$ | D1 marginal denominator | input denominator for indicator $k$ |
-| $\Sigma_{jt}^{\mathrm{D1}}$ | Working covariance on the reported scale | `V[[i]]$matrix` |
+| Overlap of one | In SNAP | Not in SNAP | Total |
+|:--|--:|--:|--:|
+| Eligible for meals | 1 | 0 | 1 |
+| Not eligible | 1 | 7 | 8 |
+| Total | 2 | 7 | 9 |
+
+The site publishes the last row and the last column, which are the same in both.
+We will find that the SE of the difference is 18.9 percentage points for the
+first table and 10.5 for the second. The example uses the fully simulated
+`prek_sim` data. We set aside the joint counts to see what we can learn from the
+published totals alone.
 
 # One observed proportion (D0)
 
-D0 uses the same scalar binomial calculations as Scenario A counts. For
-valid, non-suppressed counts that agree exactly, with matching estimation
-options, the numerical outputs agree up to floating-point rounding:
+For site $j$ in year $t$, let $C_{jt}^{\mathrm{agg}}$ count the students
+with the outcome among $n_{jt}^{\mathrm{agg}}$ students in the published
+table. Both counts must be whole numbers, with $n>0$ and $0\le C\le n$.
+For one indicator (D0), these counts suffice for the same binomial
+calculation we would make from individual records or sufficient counts
+(Scenario A). If the counts agree, no value is suppressed, and we use
+the same estimation options, then
 
 $$
-\hat\pi_{jt}^{D0} \;=\; C_{jt}^{\mathrm{agg}} / n_{jt}^{\mathrm{agg}},
+\hat\pi_{jt}^{D0}=C_{jt}^{\mathrm{agg}}/n_{jt}^{\mathrm{agg}},
 \qquad
-s_{jt}^{D0} = s_{jt}^{A}.
+s_{jt}^{D0}=s_{jt}^{A}.
 \tag{M5.1}
 $$
 
-This is an implementation equivalence for `theta_raw`, `theta_hat`,
-`se_raw`, `se`, and `n`. Information about the input path, aggregate case,
-suppression, and object attributes can differ. The input paths also have
-different validation rules, so an error from one path need not be identical
-to an error from the other.
+Here $\hat\pi$ is the observed proportion and $s$ is its estimated SE
+on the chosen reporting scale. The two calls agree up to rounding on
+`theta_raw`, `theta_hat`, `se_raw`, `se`, and `n`. The `input_mode`
+column distinguishes them. They can also differ in how they record
+the aggregate case, suppression, and object attributes. Each function
+checks its own inputs, so invalid counts can produce different errors.
 
-The same counts produce the same formula, but the way a publisher collected
-them determines whether its assumptions are appropriate. Under the IID
-binomial model, `C/n` estimates a common probability within a site-year.
-Under a specified finite-population SRSWOR design, the sampling variance uses
-the corresponding finite-population rule. See [Sampling uncertainty in site-level proportions](m1-statistical-foundations.html)
-for the distinction and [Binomial standard errors and transformations](m2-scalar-se-binomial.html) for transformations,
-corrections, and boundary handling. The aggregate file format alone establishes
-neither design.
+Which SE is appropriate depends on how the publisher obtained the
+counts. Under independent Bernoulli sampling with a common probability
+within the site and year, the raw SE for meal eligibility at S001 is
+$\sqrt{(1/9)(8/9)/9}$, about 0.105. If the nine records cover the
+entire population of interest, the sampling SE for that population
+is zero. The counts look the same in either case. See
+[Sampling uncertainty in site-level proportions](m1-statistical-foundations.html)
+for the choice of population and
+[Binomial standard errors and transformations](m2-scalar-se-binomial.html)
+for transformations, corrections, and boundary cases.
 
-# Several marginal proportions (D1)
+# Several proportions from marginal counts (D1)
 
-D1 does not receive the joint observations needed to estimate dependence
-between indicators. When `vjt = TRUE`, it constructs a working-independence
-matrix on the reported row scale:
+Let $C_{jt,k}$ and $n_{jt,k}$ be the numerator and denominator for
+indicator $k$, with $k=1,\ldots,K$ and $K\ge 2$. We can apply the
+preceding calculation separately to each observed proportion. Each
+indicator can have its own denominator. For example, a site might
+report meal eligibility for nine students but have information on
+SNAP enrollment for only eight. The two estimates would then describe
+the students with records for each respective indicator.
+
+## The missing term in a comparison
+
+Write $\hat\theta_1$ and $\hat\theta_2$ for two estimates on the same
+scale, omitting the site and year subscripts. The variance of their
+difference is
 
 $$
-\boxed{
-\Sigma_{jt}^{D1} \;=\; \mathrm{diag}\bigl(s_{jt,1}^2, \ldots, s_{jt,K}^2\bigr).
-}
+\operatorname{Var}(\hat\theta_2-\hat\theta_1)
+= \operatorname{Var}(\hat\theta_2)+\operatorname{Var}(\hat\theta_1)
+-2\operatorname{Cov}(\hat\theta_1,\hat\theta_2).
+$$
+
+We can estimate the first two terms under a sampling model for each
+indicator. We generally cannot estimate the last term from the
+marginal counts. For D1 with `vjt = TRUE`, sitemix sets the
+off-diagonal entries to zero and uses the estimated SEs $s_{jt,k}$
+on the scale in `estimate_scale`,
+
+$$
+\Sigma_{jt}^{D1}=\mathrm{diag}\bigl(s_{jt,1}^2,\ldots,s_{jt,K}^2\bigr).
 \tag{M5.2}
 $$
 
-The off-diagonals are set to zero as an explicit working assumption; they are
-not identified zeros. `vcov_method = "working_independence"` records this
-choice.
+This is the working covariance matrix in `V[[i]]$matrix`.
+`vcov_method = "working_independence"` records the assumption and
+`diag_contract = "row_se_squared"` states that the diagonal equals
+the corresponding values of `se^2`. For a difference, using this
+matrix overstates the variance if the omitted covariance is positive
+and understates it if the covariance is negative, holding the two
+marginal variances fixed.
 
-With a keyed site-year population size **fpc = N**, each D1 diagonal uses
-its own marginal denominator $n_k$. Plug-in rows use
+## How much can the covariance vary?
 
-$$
-q_k=\begin{cases}
-0, & N=n_k,\\
-(N-n_k)/(N-1), & N>n_k,
-\end{cases}
-$$
-
-including the package's explicit census case $N=n_k=1$. The SRSWOR setting is
-discussed by @cochran_1977. Interior rows using `binomial_bc` use the design
-multiplier $(N-n_k)/N$; boundary surrogates retain the plug-in multiplier. The single covariance object stores one population size plus
-coordinate-aligned sampling fractions and multipliers. With varying
-denominators, the matrix's `n_jt` and `n_eff` are missing because no one
-value describes the group; the row denominators remain available.
-`diag_contract = "row_se_squared"` records that the matrix diagonal matches
-row `se^2`. The supplied population size must be appropriate for every
-marginal; subgroup labels do not provide that information.
-
-Which units were sampled is a separate question from whether denominator values match. The D1
-API accepts `sampling_relation = "same_units"`, `"different_units"`, or
-`"unknown"` (the default), mapping to `d1_regime = "D1a"`, `"D1b"`, or
-`"unknown"`. Equal denominators alone never establish that the marginals were
-observed on the same units. `denominator_pattern` records `"common"` or
-`"varying"` independently, and `d1_regime_by_group` preserves both facts for
-every site-year. Every D1 group must contain the same ordered indicator set.
-
-## Why the marginals leave covariance unknown
-
-For two Bernoulli variables on common units, write their probabilities as
-$p$ and $q$, and their joint success probability as $r$. The four joint
-cell probabilities are
+Suppose the two binary outcomes $Y_1$ and $Y_2$ are measured on the
+same students. Write $p$ and $q$ for their marginal probabilities
+and $r$ for the probability of both outcomes. Subtraction gives the
+other three probabilities.
 
 | | $Y_2=1$ | $Y_2=0$ |
 |:--|:--|:--|
 | $Y_1=1$ | $r$ | $p-r$ |
 | $Y_1=0$ | $q-r$ | $1-p-q+r$ |
 
-Requiring each cell to be nonnegative gives
-$\max(0,p+q-1)\le r\le\min(p,q)$. This direct derivation gives the
-classical pairwise Fréchet–Hoeffding range
-[@frechet_1951; @hoeffding_1940; @nelsen2006introduction]. The covariance of
-individual outcomes is $r-p\,q$. Under a common IID sample of size $n$, the
-covariance of their sample proportions is $(r-p\,q)/n$.
+All four must be nonnegative. This gives the pairwise
+Fréchet–Hoeffding bounds [@frechet_1951; @hoeffding_1940; @nelsen2006introduction],
 
-For example, $p=.25$ and $q=.5$ permit both $r=0$ and $r=.25$. The
-marginal rates are identical, while the individual-outcome covariance is
-respectively $-.125$ and $.125$. Marginals therefore do not usually identify
-covariance. Degenerate margins are exceptions: if a variable is constant,
-its covariance is fixed at zero.
+$$
+\max(0,p+q-1)\le r\le\min(p,q).
+$$
 
-With more than two indicators, separate feasible choices for every pair
-need not describe a jointly attainable binary distribution. A PSD matrix
-alone is also insufficient for that purpose. [Pairwise Fréchet bounds and projected dependence scenarios](m7-frechet-envelope-theory.html)
-distinguishes raw pairwise intervals from projected dependence scenarios.
-Those intervals condition on the supplied marginal proportions; they are
-not confidence intervals for the unknown population covariance. The
-common-unit IID derivation does not establish formal covariance bounds for
-marginals sampled from different or unknown sets of units.
+For a single student, $\operatorname{Cov}(Y_1,Y_2)=r-p q$. Now
+suppose the $n$ pairs of outcomes are independent and identically
+distributed (IID) across students. In the covariance of the two
+sample proportions, cross terms for different students vanish.
+The $n$ terms for the same student contribute $n(r-p q)/n^2=(r-p q)/n$.
 
-## Record the assumptions separately
+Consider five students eligible for meals and ten enrolled in SNAP
+among the same 20 students. Substituting the observed proportions
+$p=0.25$ and $q=0.50$, the overlap can range from zero to five
+students. At the two extremes $r=0$ and $r=0.25$, the individual
+covariances are $-0.125$ and $0.125$. Dividing by 20 gives a range
+of $-0.00625$ to $0.00625$ for the plug-in covariance of the sample
+proportions. Both signs are consistent with the same published counts.
 
-| Input information | Package treatment | Interpretation |
+This range holds the observed margins fixed. It carries no confidence
+level for the population covariance. If one margin is 0 or 1, the
+plug-in range collapses to zero, even if a boundary rule supplies a
+positive `se_raw`. With more than two indicators, pairs that are
+individually possible can be incompatible with one another. Even a
+positive semidefinite matrix need not correspond to a joint binary
+distribution. [Pairwise Fréchet bounds and projected dependence scenarios](m7-frechet-envelope-theory.html)
+explains how to interpret the matrices used for sensitivity analysis.
+
+## Who contributed to each count?
+
+Two denominators of 20 could also describe two different groups of
+students. In that case we have no common sample of 20 pairs over
+which to sum the covariance terms. Use the publisher's description
+of the sample to set `sampling_relation`.
+
+| What the source establishes | `sampling_relation` | Recorded `d1_regime` |
 |:--|:--|:--|
-| Complete marginal counts, joints absent | D1 estimates each rate; optional diagonal `V` | Off-diagonal zeros are a working assumption |
-| Same units established by the source | `sampling_relation = "same_units"`, regime D1a | Formal Fréchet use still needs common n, IID plug-in, no FPC/bias correction, and `anscombe = FALSE` |
-| Different units established | `sampling_relation = "different_units"`, regime D1b | Fréchet analysis is an acknowledged heuristic |
-| Unit relationship unknown | Keep `sampling_relation = "unknown"` | Equal denominators do not establish same units |
+| The same students contributed to all the counts. | `"same_units"` | `"D1a"` |
+| The groups of students differ. | `"different_units"` | `"D1b"` |
+| The source does not say. | `"unknown"` (default) | `"unknown"` |
 
-# What suppression leaves unidentified
+The separate `denominator_pattern` attribute records `"common"` or
+`"varying"` for observed denominators, and `"incomplete"` if any are
+missing in a site-year. Patterns can differ across site-years. Use
+`attr(fit, "d1_regime_by_group")` to see both the recorded relationship
+and the denominators' pattern for each site and year.
 
-A publisher's suppression rule describes which values are withheld. It has
-statistical consequences because a hidden numerator does not identify an
-observed proportion. Do not conflate this missing marginal value with the
-missing joint information of an otherwise observed D1 input.
+For formal pairwise bounds with `sm_frechet_envelope()`, use
+`population_regime = "d1a"` with complete same-student data, one
+positive denominator within each site-year, and the IID plug-in
+calculation. This requires `fpc = NULL`, `bias_correction = NULL`,
+`anscombe = FALSE`, and `n_eff = n`. The bounds are on the probability
+scale even if the estimates in `theta_hat` are transformed. With
+different or unknown groups, `population_regime = "d1b"` instead
+applies hypothetical correlations to the two raw SEs and warns by
+default. These calculations explore sensitivity to dependence.
+They cannot bound the actual covariance between these samples.
 
-`sm_suppression_report()` counts suppressed rows (Tier 1), observed rows below
-`accountability_n` (Tier 2), and observed rows at or above that threshold
-(Tier 3). These categories do not themselves establish a permission to
-publish or a probability model for the hidden values. With
-`suppression = "drop"`, the estimator retains unavailable rows with missing
-point estimates and SEs.
+## Sampling without replacement
 
-An explicitly acknowledged `"upper_bound"` analysis stores a separate
-Bernoulli variance-sensitivity value at p=.5 when the denominator is known.
-It requires default arcsine output with `anscombe = FALSE`; it does not
-replace the missing estimate. With the default `suppressed_n_strategy =
-"observed_n"`, the sensitivity denominator is the observed count. Selecting
-`"worst_case_bound"` records `suppressed_n_bound` as `n` only when the
-denominator is hidden. Published denominators remain unchanged, including
-`sensitivity_n`, under either strategy in version 0.3.1.
-Inspect `sensitivity_n` and the original input together. A hidden denominator supplies no numeric
-sensitivity variance, even when a denominator upper bound is recorded.
-Suppressed rows cannot enter ordinary `V` or formal Fréchet calculations,
-and aggregate FPC currently requires completely observed counts.
+Suppose each indicator describes a simple random sample without
+replacement from a finite population of size $N$ [@cochran_1977].
+Use `fpc = N` only if one population size is appropriate for every
+indicator at that site and year. It must be at least as large as
+the largest denominator. A subgroup label alone cannot establish this.
 
-The formulas above apply to identified rows under their stated assumptions.
+For indicator $k$ with denominator $n_k$, the default variance
+multiplier is
+
+$$
+q_k=\begin{cases}
+0, & N=n_k,\\
+(N-n_k)/(N-1), & N>n_k.
+\end{cases}
+$$
+
+This includes the one-person census $N=n_k=1$. For a roster of
+20 students and samples of nine and eight, the two multipliers
+are $11/19$ and $12/19$. At an interior proportion,
+`bias_correction = "binomial_bc"` changes the baseline variance
+and uses $(N-n_k)/N$. A boundary surrogate retains $q_k$.
+
+The covariance object stores one population size and one sampling
+fraction and multiplier per indicator, in the order of the matrix.
+When denominators vary, the matrix has `NA` for `n_jt` and `n_eff`.
+The individual rows still give each indicator's `n` and `n_eff`.
+The adjustment changes the diagonal without supplying the missing
+information about overlap.
+
+# When the publisher withholds a count
+
+So far we have observed both marginal proportions. If the publisher
+withholds the number eligible for meals at S001, we lose the observed
+meal eligibility proportion itself. Knowing how many students enrolled
+in SNAP cannot restore it.
+
+Use `sm_suppression_report()` on the original rows. Tier 1 counts
+suppressed values. Among the remaining rows, Tier 2 counts observed
+denominators below `accountability_n` and Tier 3 counts those at or
+above it. The tiers describe the table and threshold. Publication
+decisions still depend on the applicable release rules. If both
+counts are absent and no flag marks the row, the default report
+counts a missing denominator and assigns no tier. An observed
+numerator, including zero, requires a positive denominator.
+
+With `suppression = "drop"`, the estimator keeps a suppressed row
+with an observed denominator and leaves both estimates and both SEs
+missing. If the denominator is also hidden, first exclude that row
+(the affected site-year for D1) or consider a sensitivity analysis.
+
+## A known denominator and a bound have different uses
+
+Suppose a publisher withholds the numerator but reports $n=4$.
+Under independent Bernoulli sampling the largest possible variance
+of the sample proportion over $0\le p\le 1$ is
+
+$$
+\max_p\frac{p(1-p)}{n}=\frac{1}{4n}=0.0625.
+$$
+
+The maximum occurs at $p=0.5$. The arcsine working variance also
+equals $1/(4n)$. With `suppression = "upper_bound"` these values
+go in `sensitivity_var_raw` and `sensitivity_var`. The estimates
+and SEs remain missing. This calculation requires
+`suppression_sensitivity_acknowledge = TRUE`, `vst = "arcsine"`,
+and `anscombe = FALSE`. Neither denominator strategy replaces a
+published denominator in `sensitivity_n`.
+
+Suppose instead the only information is $n\le 9$. Substituting 9
+would give the smallest value of $1/(4n)$ consistent with that
+bound. We cannot determine which value applies. To keep the row,
+verify and mark suppression explicitly, use
+`suppressed_n_strategy = "worst_case_bound"`, and give a justified
+positive integer `suppressed_n_bound` no greater than `min_n`.
+The bound appears in `n` and `n_eff`. The columns `sensitivity_n`
+and both sensitivity variances stay missing. The diagnostic minimum,
+median, and maximum denominator exclude the bound.
+
+If any retained count is suppressed, leave `vjt = FALSE` and
+`fpc = NULL`. Neither Fréchet calculation accepts suppressed rows.
 See [the applied suppression example](a6-diagnostics-and-suppression.html)
-for input detection and the returned fields.
+for the input flags and the resulting estimates.
 
-# Compare the calculations on simulated counts
+# Reproducing the S001 comparison
 
-The example checks matching D0/count estimates and, for D1, the zero
-off-diagonals, recorded assumptions, and agreement between the diagonal and
-row `se^2`. The D1 call captures its one expected working-independence warning:
+In a long table, `indicator` labels the rows and `c_jt` and `n_jt`
+give their counts. In a wide table use `c_jt_<indicator>` with
+either one `n_jt` or corresponding `n_jt_<indicator>` columns.
+Keep only the marginal counts for this analysis. With `c_jt_a` and
+`c_jt_b` present, `c_jt_a_b` could also be a joint count. The
+function rejects this combination before selecting indicators. Use
+long form for a third indicator called `a_b`. If the column really
+counts the overlap, `sm_estimate_from_counts()` can use it directly.
 
-```{r invariants}
-counts <- readRDS(system.file("extdata", "prek_sim_counts.rds",
-                              package = "sitemix"))
+For D1, every site-year must have the same ordered set of indicators.
+Use `indicators` to specify the order or check the matrix names. In
+long form, the default follows the used levels of a factor and sorts
+character labels in UTF-8 byte order.
 
-# Compare D0 with the same binomial counts
-d0 <- counts[counts$year == 2024, c("site_id", "year", "n_jt", "c_jt_frpm")]
-d0$indicator <- "frpm"
-d0$c_jt <- d0$c_jt_frpm
-d0 <- d0[c("site_id", "year", "indicator", "c_jt", "n_jt")]
+We begin with one indicator and compare the two sides of (M5.1) at S001.
 
-est_a <- sm_estimate_from_counts(
-  counts[counts$year == 2024, c("site_id", "year", "n_jt", "c_jt_frpm")],
-  family = "binomial", indicator = "frpm"
-)
-est_d0 <- sm_estimate_from_aggregates(
-  d0, family = "binomial", indicator = "frpm"
-)
-numeric_fields <- c("theta_raw", "theta_hat", "se_raw", "se", "n")
-stopifnot(all(vapply(numeric_fields, function(field) {
-  isTRUE(all.equal(est_a[[field]], est_d0[[field]], tolerance = 1e-10))
-}, logical(1))))
-stopifnot(!identical(est_a$input_mode, est_d0$input_mode))
+```{r one-proportion}
+library(sitemix)
+library(dplyr)
 
-# Check D1 working independence and the recorded unit relationship
-d1_long <- rbind(
-  data.frame(site_id = d0$site_id, year = d0$year,
-             indicator = "frpm",
-             c_jt = counts[counts$year == 2024, ]$c_jt_frpm,
-             n_jt = counts[counts$year == 2024, ]$n_jt),
-  data.frame(site_id = d0$site_id, year = d0$year,
-             indicator = "snap",
-             c_jt = counts[counts$year == 2024, ]$c_jt_snap,
-             n_jt = counts[counts$year == 2024, ]$n_jt)
-)
-est_d1 <- capture_expected_sitemix_warning(
-  sm_estimate_from_aggregates(
-    d1_long, family = "multivariate",
-    indicator_col = "indicator",
-    sampling_relation = "same_units",
-    vjt = TRUE
-  ),
-  "sitemix_warning_working_independence_default"
-)
-V1 <- as.matrix(est_d1$V[[1L]])
-grp <- est_d1[est_d1$site_id == est_d1$site_id[1L] &
-                est_d1$year == est_d1$year[1L], ]
-off_diag <- V1[upper.tri(V1)]
-stopifnot(max(abs(off_diag)) < 1e-12)
-stopifnot(est_d1$V[[1L]]$vcov_method == "working_independence")
-stopifnot(attr(est_d1, "sampling_relation") == "same_units")
-stopifnot(attr(est_d1, "denominator_pattern") == "common")
-stopifnot(attr(est_d1, "d1_regime") == "D1a")
-stopifnot(all.equal(unname(diag(V1)), unname(grp$se^2), tolerance = 1e-12))
+counts <- system.file("extdata", "prek_sim_counts.rds", package = "sitemix") |>
+  readRDS() |>
+  filter(year == 2024)
+
+meals <- counts |>
+  transmute(site_id, year, indicator = "frpm", c_jt = c_jt_frpm, n_jt)
+
+from_table <- meals |>
+  sm_estimate_from_aggregates(family = "binomial", indicator = "frpm")
+
+from_counts <- counts |>
+  select(site_id, year, n_jt, c_jt_frpm) |>
+  sm_estimate_from_counts(family = "binomial", indicator = "frpm")
+
+bind_rows("table" = from_table, "counts" = from_counts, .id = "source") |>
+  filter(site_id == "S001") |>
+  select(source, n, theta_raw, se_raw, theta_hat, se, input_mode)
 ```
 
-The checks pass for these complete simulated counts. They verify the
-implemented calculations and recorded assumptions, not the appropriateness
-of working independence for a particular publisher's data.
+The estimates and SEs agree at S001 and at the other 49 sites. Only `input_mode`
+differs.
 
-# Related methods and examples
+For both indicators we stack the two marginal counts and leave the joint count
+out. We ask for the proportion scale with `vst = "none"`, because that is the
+scale of the difference we want.
 
--   [Pairwise Fréchet bounds and projected dependence scenarios](m7-frechet-envelope-theory.html)
-    for formal raw pairwise intervals and the separate K > 2 projected
-    dependence scenarios.
--   [Estimating proportions from published aggregates](a5-published-aggregates.html)
-    for the applied walkthrough.
--   [Binomial standard errors and transformations](m2-scalar-se-binomial.html) for
-    the row-level SE derivation reused by D0.
--   [Experimental models for variance smoothing](m6-variance-smoothing-theory.html)
-    for the experimental log-variance smoother that can be
-    applied to the same row-level SEs.
+```{r two-proportions}
+snap <- counts |>
+  transmute(site_id, year, indicator = "snap", c_jt = c_jt_snap, n_jt)
+
+both <- bind_rows(meals, snap) |>
+  sm_estimate_from_aggregates(
+    family = "multivariate", indicator_col = "indicator",
+    sampling_relation = "same_units", vst = "none", vjt = TRUE
+  )
+
+v <- as.matrix(both$V[[1]])
+v
+```
+
+The first D1 call in a session gives a warning, because the zeros are an
+assumption. What would the SE of the difference be under each of the two tables,
+and under this assumption?
+
+```{r three-answers}
+tibble(
+  assumption = c("overlap of zero", "overlap of one", "zero covariance"),
+  covariance = c((0 / 9 - 1 / 9 * 2 / 9) / 9, (1 / 9 - 1 / 9 * 2 / 9) / 9, 0)
+) |>
+  mutate(
+    variance = v["frpm", "frpm"] + v["snap", "snap"] - 2 * covariance,
+    se_difference = 100 * sqrt(variance)
+  )
+```
+
+The published counts are the same in all three rows. The SE is 18.9 or 10.5
+percentage points, depending on one student. The assumption of zero covariance
+gives 17.4, which matches neither table. In the records for S001 the overlap is
+zero.
+
+On the default arcsine scale both diagonal entries would be $1/(4\times9)$, and
+the working variance $2/36$ would describe the difference between the two
+arcsine estimates. It would not describe the difference of 11.1 percentage
+points.
+
+[Estimating proportions from published aggregates](a5-published-aggregates.html)
+shows how to select indicators and reshape subgroup tables.
+[Binomial standard errors and transformations](m2-scalar-se-binomial.html)
+derives the SEs used for each observed proportion.
+For a joint analysis, see [Pairwise Fréchet bounds and projected dependence scenarios](m7-frechet-envelope-theory.html).
+[Experimental models for variance smoothing](m6-variance-smoothing-theory.html)
+considers whether to smooth the individual variance estimates across sites.
 
 # References

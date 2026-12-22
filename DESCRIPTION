@@ -1,7 +1,6 @@
 Package: sitemix
 Title: Proportions and Sampling Uncertainty for Sites and Groups
-Version: 0.3.1
-Date: 2026-10-03
+Version: 1.0.0
 Authors@R: c(
     person("JoonHo", "Lee", role = c("aut", "cre"),
            email = "jlee296@ua.edu",
@@ -14,11 +13,18 @@ Description: Estimates proportions and their sampling uncertainty for sites and
     standard errors on raw and reported scales, sample-size flags, and optional
     within-site covariance matrices. For published marginal counts, covariance
     calculations use a working-independence assumption because joint counts are
-    unavailable.
+    unavailable. Also smooths sampling variances across sites, gives bounds on
+    covariances that published counts leave unknown, and plots the estimates
+    with their standard errors. Lee and Hooper (2026)
+    <doi:10.1016/j.softx.2026.103131> describe the methods and worked examples.
 URL: https://joonho112.github.io/sitemix/,
     https://github.com/joonho112/sitemix
 BugReports: https://github.com/joonho112/sitemix/issues
 License: MIT + file LICENSE
+Copyright: JoonHo Lee. The APA Style 7th edition citation style
+    (vignettes/apa.csl) by Brenton M. Wiernik and Andrew Dunning is
+    distributed under CC BY-SA 3.0 <https://creativecommons.org/licenses/by-sa/3.0/>
+    by the Citation Style Language project <https://citationstyles.org/>.
 Depends:
     R (>= 4.1.0)
 Imports:
@@ -29,13 +35,11 @@ Imports:
     Matrix
 Suggests:
     testthat (>= 3.2.0),
-    covr,
-    dplyr,
+    dplyr (>= 1.1.1),
+    ggplot2 (>= 3.4.0),
     knitr,
-    lintr (>= 3.4.0),
     rmarkdown,
     mgcv,
-    pkgload,
     withr
 VignetteBuilder: knitr
 Config/testthat/edition: 3

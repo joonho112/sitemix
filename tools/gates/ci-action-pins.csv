@@ -1,0 +1,4 @@
+action,sha,release,allowed_subactions,approved_utc
+actions/checkout,9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0,v7.0.0,checkout,2026-07-13
+actions/upload-artifact,043fb46d1a93c77aae656e7c1c64a875d1fc6a0a,v7.0.1,upload-artifact,2026-07-13
+r-lib/actions,465b7d8e732ca3921382b1674c59bada9cbf3399,v2.13.0,"setup-pandoc|setup-r|setup-r-dependencies|setup-tinytex",2026-12-22

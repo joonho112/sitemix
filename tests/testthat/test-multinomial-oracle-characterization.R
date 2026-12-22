@@ -316,3 +316,20 @@ test_that("Scenario C boundary exception requires an exact structural zero", {
     V
   })
 })
+
+test_that("an incompatible AC matrix identifies the site, period and boundary category", {
+  d <- data.frame(
+    site_id = rep(c("S", "T"), each = 10L), year = 2024L,
+    group = c(rep("r", 6), rep("s", 4), rep("r", 9), "u")
+  )
+  fit <- function(data) {
+    sm_estimate(data, "multinomial", "group", vjt = TRUE, boundary_method = "agresti_coull")
+  }
+  expect_identical(fit(d[1:10, ])$indicator, c("r", "s"))
+  err <- tryCatch(fit(d), error = identity)
+  expect_identical(class(err)[1L], "sitemix_error_estimate_vcov_invariant")
+  expect_identical(err$row_identity, list(site_id = "S", year = 2024L))
+  expect_identical(err$actual, "u")
+  expect_match(conditionMessage(err), "Agresti-Coull")
+  expect_true(nzchar(err$fix))
+})

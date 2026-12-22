@@ -1,4 +1,4 @@
-# Tests for the public `accountability_n` argument (Gate C Decision 2).
+# Tests for the public `accountability_n` argument.
 #
 # Emphasis: fail-fast validation. Invalid values must abort at the validator
 # layer with the `sitemix_error_invalid_accountability_n` leaf class BEFORE any

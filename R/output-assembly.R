@@ -643,9 +643,8 @@
 }
 
 .sm_output_v_error <- function(message, expected = NULL, actual = NULL, row_identity = NULL) {
-  .sm_abort_estimate(
+  .sm_v_schema_error(
     message,
-    class = "sitemix_error_estimate_vcov_invariant",
     expected = expected,
     actual = actual,
     row_identity = row_identity

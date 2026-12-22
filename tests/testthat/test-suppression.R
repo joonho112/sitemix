@@ -51,6 +51,21 @@ test_that("suppression_when predicate has highest priority", {
     stringsAsFactors = FALSE
   )
 
+  classify <- function(d, predicate, fn) {
+    fn(d, suppression_col = "sup", suppression_flag_value = "Y", suppression_when = predicate)
+  }
+  for (fn in list(
+    function(d, ...) sm_estimate_from_aggregates(d, "binomial", ...)$flag_suppressed,
+    function(d, ...) as.logical(sm_suppression_report(d, by = "site_id", ...)$n_tier1)
+  )) {
+    expect_error(
+      classify(x, function(C, N, flag) C == 2L & N == 50L, fn),
+      class = "sitemix_error_invalid_suppression_when"
+    )
+    expect_identical(classify(x, function(C, N, flag) is.na(C) | flag, fn), c(FALSE, TRUE, FALSE))
+  }
+  # With observed counts, a predicate may still override a publisher flag.
+  x$c_jt[2L] <- 1L
   out <- sitemix:::.sm_prepare_aggregate_input(
     x,
     suppression_col = "sup",
@@ -185,4 +200,71 @@ test_that("wide structural suppression detection is per pivoted indicator", {
   expect_equal(out$indicator, c("a", "b"))
   expect_equal(out$flag_suppressed, c(TRUE, FALSE))
   expect_equal(out$suppression_source, c("structural_na", "none"))
+})
+
+test_that("all five paths distinguish publisher markers from missing numerators", {
+  csv <- paste(
+    "site_id,year,indicator,c_jt,n_jt,suppression_flag",
+    "A,2025,rate,2,11,",
+    "B,2025,rate,4,40,",
+    "C,2025,rate,NA,5,*",
+    sep = "\n"
+  )
+  d <- utils::read.csv(text = csv, na.strings = "NA", stringsAsFactors = FALSE)
+  blanks_as_na <- utils::read.csv(text = csv, na.strings = c("NA", ""), stringsAsFactors = FALSE)
+  expect_identical(d$suppression_flag, c("", "", "*"))
+  expect_identical(blanks_as_na$suppression_flag, c(NA_character_, NA_character_, "*"))
+
+  pivot <- function(x, fn, ...) {
+    x$group <- x$site_id
+    x$site_id <- "S"
+    out <- fn(x, subgroup_col = "group", numerator_col = "c_jt", denominator_col = "n_jt", ...)
+    testthat::expect_type(out$suppression_flag, "logical")
+    testthat::expect_false(anyNA(out$suppression_flag))
+    as.logical(sm_suppression_report(out, by = "source_subgroup")$n_tier1)
+  }
+  paths <- list(
+    function(x, ...) sm_estimate(x, "binomial", from_aggregates = TRUE, ...)$flag_suppressed,
+    function(x, ...) sm_estimate_from_aggregates(x, "binomial", ...)$flag_suppressed,
+    function(x, ...) as.logical(sm_suppression_report(x, by = "site_id", ...)$n_tier1),
+    function(x, ...) pivot(x, sm_pivot_subgroups_to_sites, ...),
+    function(x, ...) pivot(x, sm_pivot_subgroups_to_indicators, na_action = "keep_na", ...)
+  )
+  for (run in paths) {
+    marked <- c(FALSE, FALSE, TRUE)
+    expect_identical(run(d, suppression_flag_value = "*"), marked)
+    expect_identical(run(d, suppression_flag_value = ""), rep(TRUE, 3))
+    expect_identical(run(blanks_as_na, suppression_flag_value = ""), marked)
+    expect_identical(run(d[names(d) != "suppression_flag"]), marked)
+    flags <- d
+    flags$suppression_flag <- c(NA, TRUE, FALSE)
+    expect_identical(run(flags, suppression_flag_value = TRUE), c(FALSE, TRUE, TRUE))
+    expect_identical(run(flags), c(FALSE, TRUE, TRUE))
+    for (invalid in list(FALSE, "*", 1L, c(TRUE, FALSE))) {
+      expect_error(
+        run(flags, suppression_flag_value = invalid),
+        class = "sitemix_error_invalid_suppression_col"
+      )
+    }
+    observed <- transform(d, c_jt = 1:3, suppression_flag = !c(TRUE, TRUE, FALSE))
+    expect_identical(run(observed), marked)
+    flags$pub <- factor(c("S", NA, ""))
+    expect_identical(run(flags, suppression_col = "pub", suppression_flag_value = c("*", "S")), c(TRUE, FALSE, TRUE))
+    for (values in list(d$suppression_flag, factor(d$suppression_flag), rep(NA_character_, 3))) {
+      flags$suppression_flag <- values
+      err <- expect_error(run(flags), class = "sitemix_error_invalid_suppression_col")
+      expect_identical(class(err)[1], "sitemix_error_invalid_suppression_col")
+      expect_s3_class(err, "sitemix_error")
+      expect_match(strsplit(conditionMessage(err), "\n")[[1]][1], "`suppression_flag_value`", fixed = TRUE)
+      expect_true(is.character(err$fix) && nzchar(err$fix))
+      expect_error(run(flags, suppression_flag_value = NULL), class = "sitemix_error_invalid_suppression_col")
+      expect_error(run(flags, suppression_col = "pub"), class = "sitemix_error_invalid_suppression_col")
+    }
+    expect_error(
+      run(d[names(d) != "suppression_flag"], suppression_flag_value = NA_character_),
+      class = "sitemix_error_invalid_suppression_col"
+    )
+  }
+  single <- sm_suppression_report(d, by = NULL, suppression_flag_value = "*")
+  expect_identical(c(single$n_tier1, single$n_tier2, single$n_tier3), c(1L, 1L, 1L))
 })

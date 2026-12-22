@@ -56,7 +56,7 @@ step38_repeat_tampered_v <- function(out, mutate) {
   list(output = out, covariance = v)
 }
 
-test_that("Step 3.8 K=2 hand oracle locks plug-in and corrected whole matrices", {
+test_that("K=2 hand oracle locks plug-in and corrected whole matrices", {
   indicators <- c("a", "b")
   Y <- step38_k2_student_matrix()
   plugin <- sitemix:::.sm_multivariate_sur_from_counts(
@@ -110,7 +110,7 @@ test_that("Step 3.8 K=2 hand oracle locks plug-in and corrected whole matrices",
   expect_equal(corrected$V_raw[1, 2], plugin$V_raw[1, 2] * 8 / 7, tolerance = 1e-15)
 })
 
-test_that("Step 3.8 legal K=3 student and count paths match four matrix rules", {
+test_that("legal K=3 student and count paths match four matrix rules", {
   Y <- step38_k3_student_matrix()
   indicators <- colnames(Y)
   n <- nrow(Y)
@@ -161,7 +161,7 @@ test_that("Step 3.8 legal K=3 student and count paths match four matrix rules", 
   }
 })
 
-test_that("Step 3.8 correction scales off-diagonals and preserves correlations", {
+test_that("correction scales off-diagonals and preserves correlations", {
   Y <- step38_k3_student_matrix()
   n <- nrow(Y)
   N <- 20
@@ -193,7 +193,7 @@ test_that("Step 3.8 correction scales off-diagonals and preserves correlations",
   )
 })
 
-test_that("Step 3.8 FPC variants and census obey explicit matrix provenance", {
+test_that("FPC variants and census obey explicit matrix provenance", {
   Y <- step38_k2_student_matrix()
   n <- nrow(Y)
   N <- 20
@@ -238,7 +238,7 @@ test_that("Step 3.8 FPC variants and census obey explicit matrix provenance", {
   expect_identical(census_corrected$matrix_rank, 0L)
 })
 
-test_that("Step 3.8 constant indicators have zero cross-covariance and named Wilson provenance", {
+test_that("constant indicators have zero cross-covariance and named Wilson provenance", {
   indicators <- c("constant", "varying")
   Y <- cbind(
     constant = c(0L, 0L, 0L, 0L),
@@ -368,7 +368,7 @@ test_that("Step 3.8 constant indicators have zero cross-covariance and named Wil
   )
 })
 
-test_that("Step 3.8 transformed rows retain an intentional raw-matrix diagonal contract", {
+test_that("transformed rows retain an intentional raw-matrix diagonal contract", {
   counts <- data.frame(
     site_id = "S1",
     year = 2024L,
@@ -400,7 +400,7 @@ test_that("Step 3.8 transformed rows retain an intentional raw-matrix diagonal c
   expect_true(validate.sitemix_estimates(out))
 })
 
-test_that("Step 3.8 row validation rejects SUR provenance and scale-contract tampering", {
+test_that("row validation rejects SUR provenance and scale-contract tampering", {
   counts <- data.frame(
     site_id = "S1",
     year = 2024L,
@@ -441,7 +441,7 @@ test_that("Step 3.8 row validation rejects SUR provenance and scale-contract tam
   )
 })
 
-test_that("Step 3.8 post-construction validation rejects all-row SUR metadata tampering", {
+test_that("post-construction validation rejects all-row SUR metadata tampering", {
   counts <- data.frame(
     site_id = "S1",
     year = 2024L,
@@ -519,7 +519,7 @@ test_that("Step 3.8 post-construction validation rejects all-row SUR metadata ta
   }
 })
 
-test_that("Step 3.8 Wilson scalar and matrix boundary provenance cannot drift together", {
+test_that("Wilson scalar and matrix boundary provenance cannot drift together", {
   counts <- data.frame(
     site_id = "S1",
     year = 2024L,

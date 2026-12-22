@@ -1,5 +1,30 @@
 # Aggregate-input normalization --------------------------------------------
 
+# After mapping, a long D0 label renames the series. In a wide table the
+# same name must select a real numerator, even if there is only one.
+.sm_d0_selection <- function(mapped, wide, indicator, indicators) {
+  if (!is.null(indicators) && (!wide || !is.null(indicator))) {
+    .sm_abort_argument(
+      "Use `indicators` for D0 only as a single wide selector, without `indicator`.",
+      class = "sitemix_error_invalid_indicators",
+      expected = "NULL",
+      actual = .sm_label_actual(indicators),
+      fix = "Use only `indicator`. Filter long rows before assigning a new label."
+    )
+  }
+  if (!wide || is.null(indicator)) return(indicators)
+  if (!paste0("c_jt_", indicator) %in% names(mapped)) {
+    .sm_abort_argument(
+      "No wide count column matches `indicator`.",
+      class = "sitemix_error_invalid_indicator",
+      expected = sub("^c_jt_", "", grep("^c_jt_", names(mapped), value = TRUE)),
+      actual = indicator,
+      fix = "Choose an existing numerator suffix or supply the corresponding count column."
+    )
+  }
+  indicator
+}
+
 .sm_prepare_aggregate_input <- function(
   data,
   id_cols = c("site_id", "year"),
@@ -10,13 +35,14 @@
   indicator_col = NULL,
   subgroup_col = NULL,
   suppression_col = NULL,
-  suppression_flag_value = "",
+  suppression_flag_value = NULL,
   suppression_when = NULL,
   aggregate_case = "auto",
   suppression = "drop",
   suppressed_n_strategy = "observed_n",
   suppressed_n_bound = NULL,
-  min_n = 10L
+  min_n = 10L,
+  estimation_case = NULL
 ) {
   .sm_validate_data_frame(data)
   .sm_validate_aggregate_id_cols(id_cols)
@@ -35,17 +61,40 @@
     subgroup_col = subgroup_col,
     suppression_col = suppression_col
   )
+  # Keep normalization available to reporting and validation. The direct
+  # estimators cannot collapse raw subgroups, even when every label is NA.
+  if (!is.null(estimation_case) && "subgroup" %in% names(mapped)) {
+    pivot <- if (estimation_case == "D0") {
+      "sm_pivot_subgroups_to_sites()"
+    } else {
+      "sm_pivot_subgroups_to_indicators()"
+    }
+    .sm_abort_aggregate(
+      paste0("Direct ", estimation_case, " aggregate estimation does not pivot subgroup rows."),
+      class = "sitemix_error_invalid_framing",
+      expected = "one observation unit per site, year and indicator after pivoting",
+      actual = "subgroup rows present",
+      fix = paste0("Use `", pivot, "` before estimation, or filter to one group and remove the subgroup column.")
+    )
+  }
   has_indicator_key <- "indicator" %in% names(mapped)
   has_wide_counts <- any(grepl("^c_jt_", names(mapped)))
-  has_valid_scalar_indicator <- !is.null(indicator) &&
-    is.character(indicator) &&
-    length(indicator) == 1L &&
-    !is.na(indicator) &&
-    nzchar(indicator)
-  if (!has_indicator_key && !has_wide_counts && has_valid_scalar_indicator) {
+  if (!is.null(indicator) && !.sm_is_label(indicator)) {
+    .sm_abort_argument(
+      "`indicator` must be NULL or one aggregate indicator label.",
+      class = "sitemix_error_invalid_indicator",
+      expected = "NULL or one non-empty string",
+      actual = .sm_label_actual(indicator),
+      fix = "Supply a single non-empty indicator name."
+    )
+  }
+  if (!has_indicator_key && !has_wide_counts && !is.null(indicator)) {
     mapped$indicator <- rep(indicator, nrow(mapped))
   }
   form <- .sm_detect_aggregate_form(mapped)
+  if (identical(estimation_case, "D0")) {
+    indicators <- .sm_d0_selection(mapped, identical(form, "wide"), indicator, indicators)
+  }
   out <- if (identical(form, "long")) {
     .sm_aggregate_normalize_long(mapped, indicator = indicator)
   } else {
@@ -54,9 +103,9 @@
 
   out$suppression_flag <- .sm_aggregate_suppression_flag(
     mapped = mapped,
-    form = form,
     out = out,
-    suppression_flag_value = suppression_flag_value
+    suppression_flag_value = suppression_flag_value,
+    decode_flag = .sm_needs_publisher_flag(suppression_when)
   )
   out$denominator_observed <- !is.na(out$n_jt)
   out$aggregate_form <- form
@@ -166,7 +215,7 @@
       class = "sitemix_error_invalid_framing",
       expected = c(NA_character_, valid),
       actual = as.character(framing),
-      fix = "Use `framing = NA` for direct D0 rows; subgroup pivots are implemented by dedicated helpers."
+      fix = "Use `framing = NA` for direct D0 or D1 rows. Set framing explicitly after a subgroup pivot."
     )
   }
   framing
@@ -195,48 +244,43 @@
   subgroup_col,
   suppression_col
 ) {
-  column_args <- c(
-    numerator_col,
-    denominator_col,
-    indicator_col,
-    subgroup_col,
-    suppression_col
+  # Report normalization enters here without the estimator's argument checks.
+  controls <- list(
+    numerator_col = numerator_col,
+    denominator_col = denominator_col,
+    indicator_col = indicator_col,
+    subgroup_col = subgroup_col,
+    suppression_col = suppression_col
   )
-  if (length(column_args) > 0L) {
-    valid_args <- !is.na(column_args) & nzchar(column_args)
-    if (!all(valid_args)) {
-      .sm_abort_aggregate(
-        "Aggregate column-mapping arguments must be non-empty column names.",
-        class = "sitemix_error_invalid_aggregate_schema",
-        expected = "non-empty source column names",
-        actual = as.character(column_args),
-        fix = "Remove empty mapping arguments or point them to columns in `data`."
-      )
+  for (arg in names(controls)) {
+    error_class <- if (arg == "suppression_col") {
+      "sitemix_error_invalid_suppression_col"
+    } else {
+      "sitemix_error_invalid_aggregate_schema"
     }
-    missing_mapped <- setdiff(column_args, names(data))
-    if (length(missing_mapped) > 0L) {
-      .sm_abort_aggregate(
-        "Aggregate input is missing mapped source columns.",
-        class = "sitemix_error_invalid_aggregate_schema",
-        expected = column_args,
-        actual = names(data),
-        fix = paste0("Missing: ", .sm_cli_collapse(missing_mapped, quote = TRUE), ".")
-      )
-    }
+    .sm_validate_optional_path_column(controls[[arg]], arg, class = error_class)
+  }
+  column_args <- unlist(controls, use.names = FALSE)
+  missing_mapped <- setdiff(column_args, names(data))
+  if (length(missing_mapped) > 0L) {
+    .sm_abort_aggregate(
+      "Aggregate input is missing mapped source columns.",
+      class = "sitemix_error_invalid_aggregate_schema",
+      expected = column_args,
+      actual = names(data),
+      fix = paste0("Missing: ", .sm_cli_collapse(missing_mapped, quote = TRUE), ".")
+    )
   }
 
-  mapping <- c(
+  mapping <- list(
     site_id = id_cols[[1]],
     year = id_cols[[2]],
-    c_jt = numerator_col %||% "c_jt",
-    n_jt = denominator_col %||% "n_jt",
-    indicator = indicator_col %||% "indicator",
-    subgroup = subgroup_col %||% "subgroup",
-    suppression_flag = suppression_col %||% "suppression_flag"
+    c_jt = numerator_col,
+    n_jt = denominator_col,
+    indicator = indicator_col,
+    subgroup = subgroup_col,
+    suppression_flag = suppression_col
   )
-  required <- c(mapping[["site_id"]], mapping[["year"]])
-  optional_sources <- unname(mapping[c("c_jt", "n_jt", "indicator", "subgroup", "suppression_flag")])
-  required <- unique(c(required, optional_sources[optional_sources %in% names(data)]))
   missing_ids <- setdiff(c(mapping[["site_id"]], mapping[["year"]]), names(data))
   if (length(missing_ids) > 0L) {
     .sm_abort_aggregate(
@@ -244,30 +288,36 @@
       class = "sitemix_error_invalid_aggregate_schema",
       expected = c(mapping[["site_id"]], mapping[["year"]]),
       actual = names(data),
-      fix = paste0("Missing: ", .sm_cli_collapse(missing_ids, quote = TRUE), ".")
+      fix = .sm_id_cols_fix
     )
   }
 
+  # NULL leaves an existing canonical column in place. Read all explicit
+  # sources before replacing any target, including swaps and cycles.
   out <- as.data.frame(data, stringsAsFactors = FALSE)
-  for (target in names(mapping)) {
-    source <- mapping[[target]]
-    if (!is.null(source) && source %in% names(out) && !identical(source, target)) {
-      out[[target]] <- out[[source]]
-    }
-  }
+  sources <- unlist(lapply(mapping, unname))
+  out[names(sources)] <- out[unname(sources)]
+
+  # A moved source must not double as an implicit canonical or wide column.
+  # Keep ordinary aliases and other columns available for report grouping.
+  moved <- setdiff(sources, names(sources))
+  reserved <- moved %in% names(mapping) | grepl("^[cn]_jt_", moved)
+  out[moved[reserved]] <- NULL
   out
 }
 
 .sm_detect_aggregate_form <- function(data) {
   has_long <- "indicator" %in% names(data)
   has_wide <- any(grepl("^c_jt_", names(data)))
-  if (has_long && has_wide) {
+  # A mapped or canonical long numerator must not disappear behind wide counts
+  # when the label is provided separately (or absent from a report).
+  if (has_wide && (has_long || "c_jt" %in% names(data))) {
     .sm_abort_aggregate(
       "Aggregate input contains both long-form and wide-form column patterns.",
       class = "sitemix_error_ambiguous_dispatch",
       expected = "either `indicator` + `c_jt`/`n_jt` or wide `c_jt_<indicator>` columns",
       actual = names(data),
-      fix = "Drop the redundant form columns before aggregate normalization."
+      fix = "Keep only the long numerator and its label, or use wide counts without `c_jt` or `numerator_col`."
     )
   }
   if (!has_long && !has_wide) {
@@ -279,35 +329,79 @@
       fix = "Supply canonical aggregate columns or column-mapping arguments."
     )
   }
-  if (has_long) "long" else "wide"
+  if (has_long) return("long")
+  # Validate suffixes before offering the available D0 labels.
+  unnamed <- intersect(c("c_jt_", "n_jt_"), names(data))
+  if (length(unnamed)) {
+    .sm_abort_aggregate(
+      "Wide count columns require a non-empty indicator suffix.",
+      class = "sitemix_error_invalid_aggregate_schema",
+      expected = "`c_jt_<indicator>` and a common `n_jt` or matching `n_jt_<indicator>`",
+      actual = unnamed,
+      fix = "Name the indicator after the final underscore or map the source column explicitly."
+    )
+  }
+  "wide"
+}
+
+.sm_aggregate_subgroup <- function(data) {
+  if (!"subgroup" %in% names(data)) return(rep(NA_character_, nrow(data)))
+  # Reports may group missing labels separately from any publisher text.
+  x <- data$subgroup
+  # An explicit NA level has a non-missing factor code. Validate the labels
+  # here and retain the original typed keys when grouping the report.
+  if (is.factor(x)) x <- as.character(x)
+  .sm_aggregate_chr(x[!is.na(x)], "subgroup")
+  as.character(x)
 }
 
 .sm_aggregate_normalize_long <- function(data, indicator = NULL) {
   required <- c("site_id", "year", "indicator", "c_jt", "n_jt")
   .sm_aggregate_require_columns(data, required)
+  .sm_require_input_rows(data)
   out <- data.frame(
     site_id = .sm_aggregate_site_id(data$site_id),
     year = .sm_aggregate_year(data$year),
     indicator = .sm_aggregate_chr(data$indicator, "indicator"),
-    subgroup = if ("subgroup" %in% names(data)) .sm_aggregate_chr(data$subgroup, "subgroup") else NA_character_,
+    subgroup = .sm_aggregate_subgroup(data),
     c_jt = .sm_aggregate_integerish(data$c_jt, "c_jt", allow_na = TRUE),
     n_jt = .sm_aggregate_integerish(data$n_jt, "n_jt", allow_na = TRUE),
     .aggregate_input_row = seq_len(nrow(data)),
     stringsAsFactors = FALSE
   )
   if (!is.null(indicator)) {
-    if (!is.character(indicator) || length(indicator) != 1L || is.na(indicator) || indicator == "") {
-      .sm_abort_argument(
-        "`indicator` must be NULL or one aggregate indicator label.",
-        class = "sitemix_error_invalid_indicator",
-        expected = "NULL or one non-empty string",
-        actual = as.character(indicator),
-        fix = "Use an indicator value present in the aggregate input."
+    if (length(unique(out$indicator)) > 1L) {
+      .sm_warn(
+        "`indicator` replaces multiple labels on all rows without filtering them.",
+        class = "sitemix_warning_indicator_override",
+        actual = unique(out$indicator),
+        fix = "Filter the input to one indicator before estimation to retain only that label."
       )
     }
     out$indicator <- indicator
   }
+  # Use the input factor for ranking only. Public indicator labels are character.
+  if (is.null(indicator) && is.factor(data$indicator)) {
+    return(.sm_aggregate_sort(out, data$indicator))
+  }
   .sm_aggregate_sort(out)
+}
+
+# Inspect the supplied suffixes before selection: a_b_c may stand for
+# (a_b, c) or (a, b_c), regardless of column or indicator order.
+.sm_aggregate_ambiguous_counts <- function(count_cols) {
+  labels <- sub("^c_jt_", "", count_cols)
+  candidates <- which(grepl("_", labels, fixed = TRUE))
+  if (!length(candidates)) return(character())
+
+  cuts <- gregexpr("_", labels[candidates], fixed = TRUE)
+  index <- rep(candidates, lengths(cuts))
+  pos <- unlist(cuts, use.names = FALSE)
+  left <- substring(labels[index], 1L, pos - 1L)
+  right <- substring(labels[index], pos + 1L)
+  pair <- nzchar(left) & nzchar(right) & left != right &
+    left %in% labels & right %in% labels
+  count_cols[unique(index[pair])]
 }
 
 .sm_aggregate_normalize_wide <- function(data, indicators = NULL) {
@@ -332,59 +426,62 @@
       fix = "Use long form or add wide aggregate numerator columns."
     )
   }
-  indicator_order <- sub("^c_jt_", "", count_cols)
   if (!is.null(indicators)) {
-    if (!is.character(indicators) || length(indicators) == 0L || anyNA(indicators) || any(indicators == "") || anyDuplicated(indicators)) {
+    if (!.sm_are_labels(indicators, min_size = 1L)) {
       .sm_abort_argument(
         "`indicators` must be a non-empty character vector of distinct aggregate indicator labels.",
         class = "sitemix_error_invalid_indicators",
         expected = "distinct indicator labels",
-        actual = as.character(indicators),
+        actual = .sm_label_actual(indicators),
         fix = "Use the suffixes of the wide `c_jt_<indicator>` columns."
       )
     }
     expected <- paste0("c_jt_", indicators)
     .sm_aggregate_require_columns(data, expected)
-    pair_cols <- intersect(.sm_pairwise_count_cols(indicators), names(data))
-    if (length(pair_cols) > 0L) {
-      .sm_abort_aggregate(
-        "Aggregate wide input does not accept pairwise co-occurrence columns.",
-        class = "sitemix_error_invalid_aggregate_schema",
-        expected = "marginal `c_jt_<indicator>` columns only",
-        actual = pair_cols,
-        fix = "Use `from_counts = TRUE` for sufficient-count Scenario B inputs with pairwise co-occurrences."
-      )
-    }
-    count_cols <- expected
-    indicator_order <- indicators
   }
-
-  site_id <- .sm_aggregate_site_id(data$site_id)
-  year <- .sm_aggregate_year(data$year)
-  rows <- vector("list", length(count_cols))
-  for (i in seq_along(count_cols)) {
-    indicator_i <- indicator_order[[i]]
-    n_col <- paste0("n_jt_", indicator_i)
-    n_value <- if ("n_jt" %in% names(data)) {
-      data$n_jt
-    } else if (n_col %in% names(data)) {
-      data[[n_col]]
-    } else {
+  ambiguous <- .sm_aggregate_ambiguous_counts(count_cols)
+  if (length(ambiguous)) {
+    .sm_abort_aggregate(
+      "Aggregate wide input does not accept pairwise counts or ambiguous marginal names.",
+      class = "sitemix_error_invalid_aggregate_schema",
+      expected = "unambiguous marginal `c_jt_<indicator>` columns only",
+      actual = ambiguous,
+      fix = paste(
+        "Use long form with an `indicator` column for marginal labels.",
+        "Use `from_counts = TRUE` for sufficient counts with pairwise co-occurrences."
+      )
+    )
+  }
+  if (!is.null(indicators)) count_cols <- expected
+  indicator_order <- sub("^c_jt_", "", count_cols)
+  if (!"n_jt" %in% names(data)) {
+    absent <- setdiff(paste0("n_jt_", indicator_order), names(data))
+    if (length(absent)) {
       .sm_abort_aggregate(
         "Wide aggregate input is missing denominator columns.",
         class = "sitemix_error_invalid_aggregate_schema",
-        expected = c("n_jt", n_col),
+        expected = c("n_jt", absent[[1L]]),
         actual = names(data),
         fix = "Provide common `n_jt` or one `n_jt_<indicator>` per numerator column."
       )
     }
+  }
+  .sm_require_input_rows(data)
+
+  site_id <- .sm_aggregate_site_id(data$site_id)
+  year <- .sm_aggregate_year(data$year)
+  subgroup <- .sm_aggregate_subgroup(data)
+  rows <- vector("list", length(count_cols))
+  for (i in seq_along(count_cols)) {
+    indicator_i <- indicator_order[[i]]
+    n_col <- if ("n_jt" %in% names(data)) "n_jt" else paste0("n_jt_", indicator_i)
     rows[[i]] <- data.frame(
       site_id = site_id,
       year = year,
       indicator = indicator_i,
-      subgroup = NA_character_,
+      subgroup = subgroup,
       c_jt = .sm_aggregate_integerish(data[[count_cols[[i]]]], count_cols[[i]], allow_na = TRUE),
-      n_jt = .sm_aggregate_integerish(n_value, n_col, allow_na = TRUE),
+      n_jt = .sm_aggregate_integerish(data[[n_col]], n_col, allow_na = TRUE),
       .aggregate_input_row = seq_along(site_id),
       stringsAsFactors = FALSE
     )
@@ -392,18 +489,8 @@
   .sm_aggregate_sort(do.call(rbind, rows))
 }
 
-.sm_aggregate_suppression_flag <- function(mapped, form, out, suppression_flag_value) {
-  if (!"suppression_flag" %in% names(mapped)) {
-    return(rep(FALSE, nrow(out)))
-  }
-  flag <- mapped$suppression_flag
-  .sm_validate_suppression_flag_col(flag)
-  if (is.logical(flag)) {
-    base <- !is.na(flag) & flag
-  } else {
-    .sm_validate_suppression_flag_value(suppression_flag_value)
-    base <- !is.na(flag) & as.character(flag) %in% as.character(suppression_flag_value)
-  }
+.sm_aggregate_suppression_flag <- function(mapped, out, suppression_flag_value, decode_flag) {
+  base <- .sm_publisher_flag(mapped, NULL, suppression_flag_value, decode = decode_flag)
   if (".aggregate_input_row" %in% names(out)) {
     return(as.logical(base[out$.aggregate_input_row]))
   }
@@ -440,28 +527,50 @@
         i,
         "Suppressed rows with hidden denominators require an explicit Tier-1 flag and valid bound.",
         expected = "explicit suppression flag plus hidden-N upper-bound settings",
-        actual = "(c_jt = NA, n_jt = NA)"
+        actual = "(c_jt = NA, n_jt = NA)",
+        fix = paste0(
+          "Exclude the row before estimation (the whole affected site-year for D1). ",
+          "For a justified sensitivity analysis, verify Tier-1 suppression for this row ",
+          "and mark it (e.g. `suppression_flag = TRUE`). Any `suppression_when` rule ",
+          "must also return TRUE for it. Use ",
+          "`suppression = \"upper_bound\"`, `suppression_sensitivity_acknowledge = TRUE`, ",
+          "`suppressed_n_strategy = \"worst_case_bound\"` and a justified `suppressed_n_bound`."
+        )
       )
     }
-    if (!is.na(c_i) && is.na(n_i)) {
-      .sm_invalid_aggregate_row(x, i, "`n_jt` cannot be missing when `c_jt` is observed.")
-    }
-    if (!is.na(n_i) && n_i <= 0L) {
-      .sm_invalid_aggregate_row(x, i, "`n_jt` must be positive when observed.", expected = "n_jt > 0", actual = n_i)
-    }
-    if (!is.na(c_i) && c_i < 0L) {
-      .sm_invalid_aggregate_row(x, i, "`c_jt` must be non-negative.", expected = "c_jt >= 0", actual = c_i)
-    }
-    if (!is.na(c_i) && !is.na(n_i) && c_i > n_i) {
-      .sm_invalid_aggregate_row(x, i, "`c_jt` cannot exceed `n_jt`.", expected = "c_jt <= n_jt", actual = paste0(c_i, " > ", n_i))
-    }
   }
-  invisible(TRUE)
+  .sm_validate_observed_counts(x)
+}
+
+# A report may retain a hidden pair without a sensitivity model. An
+# observed numerator, including zero, always requires a denominator.
+.sm_validate_observed_counts <- function(x) {
+  missing_n <- !is.na(x$c_jt) & is.na(x$n_jt)
+  invalid <- which(missing_n | x$n_jt <= 0L | x$c_jt < 0L | x$c_jt > x$n_jt)
+  if (!length(invalid)) return(invisible(TRUE))
+
+  i <- invalid[[1L]]
+  n_i <- x$n_jt[[i]]
+  c_i <- x$c_jt[[i]]
+  if (is.na(n_i)) {
+    .sm_invalid_aggregate_row(
+      x, i, "`n_jt` cannot be missing when `c_jt` is observed.",
+      expected = "an observed denominator", actual = "missing `n_jt`"
+    )
+  }
+  if (n_i <= 0L) {
+    .sm_invalid_aggregate_row(x, i, "`n_jt` must be positive when observed.", expected = "n_jt > 0", actual = n_i)
+  }
+  if (c_i < 0L) {
+    .sm_invalid_aggregate_row(x, i, "`c_jt` must be non-negative.", expected = "c_jt >= 0", actual = c_i)
+  }
+  .sm_invalid_aggregate_row(
+    x, i, "`c_jt` cannot exceed `n_jt`.", expected = "c_jt <= n_jt", actual = paste0(c_i, " > ", n_i)
+  )
 }
 
 .sm_validate_aggregate_duplicate_keys <- function(x) {
-  subgroup <- ifelse(is.na(x$subgroup), "<NA>", x$subgroup)
-  key <- paste(x$site_id, x$year, x$indicator, subgroup, sep = "\r")
+  key <- vctrs::vec_group_id(x[c("site_id", "year", "indicator", "subgroup")])
   if (anyDuplicated(key)) {
     i <- which(duplicated(key))[[1]]
     .sm_invalid_aggregate_row(
@@ -495,19 +604,12 @@
   }
   .sm_validate_min_n(min_n)
   min_n <- as.integer(min_n)
-  if (is.null(suppressed_n_bound) ||
-      !is.numeric(suppressed_n_bound) ||
-      length(suppressed_n_bound) != 1L ||
-      is.na(suppressed_n_bound) ||
-      !is.finite(suppressed_n_bound) ||
-      suppressed_n_bound <= 0 ||
-      suppressed_n_bound != as.integer(suppressed_n_bound) ||
-      suppressed_n_bound > min_n) {
+  if (!is.null(.sm_integer_scalar_issue(suppressed_n_bound)) || suppressed_n_bound > min_n) {
     .sm_abort_aggregate(
       "`suppressed_n_bound` must be a conservative positive integer for hidden-denominator upper bounds.",
       class = "sitemix_error_invalid_suppressed_n",
       expected = paste0("positive integer scalar <= `min_n` (", min_n, ")"),
-      actual = as.character(suppressed_n_bound),
+      actual = .sm_integer_actual(suppressed_n_bound),
       fix = "Pass an explicit conservative hidden-denominator bound."
     )
   }
@@ -560,7 +662,7 @@
 }
 
 .sm_aggregate_site_id <- function(x) {
-  if (!(is.character(x) || is.factor(x)) || anyNA(x) || any(as.character(x) == "")) {
+  if (!(is.character(x) || is.factor(x)) || anyNA(as.character(x)) || any(as.character(x) == "")) {
     .sm_abort_aggregate(
       "`site_id` must be a non-missing character or factor column.",
       class = "sitemix_error_invalid_aggregate_schema",
@@ -573,9 +675,10 @@
 }
 
 .sm_aggregate_year <- function(x) {
-  if (!(is.integer(x) || is.numeric(x)) || anyNA(x) || any(!is.finite(x)) || any(x != as.integer(x))) {
+  issue <- .sm_integer_issue(x)
+  if (!is.null(issue)) {
     .sm_abort_aggregate(
-      "`year` must be an integer-like column with no missing values.",
+      paste0("`year` must be an integer-like column with no missing values (", issue, ")."),
       class = "sitemix_error_invalid_aggregate_schema",
       expected = "integer-like year values",
       actual = paste(class(x), collapse = "/"),
@@ -586,7 +689,7 @@
 }
 
 .sm_aggregate_chr <- function(x, column) {
-  if (!(is.character(x) || is.factor(x)) || anyNA(x) || any(as.character(x) == "")) {
+  if (!(is.character(x) || is.factor(x)) || anyNA(as.character(x)) || any(as.character(x) == "")) {
     .sm_abort_aggregate(
       paste0("`", column, "` must be a non-missing character or factor column."),
       class = "sitemix_error_invalid_aggregate_schema",
@@ -599,9 +702,10 @@
 }
 
 .sm_aggregate_integerish <- function(x, column, allow_na = FALSE) {
-  if (!(is.integer(x) || is.numeric(x)) || any(!is.na(x) & !is.finite(x)) || any(!is.na(x) & x != as.integer(x)) || (!allow_na && anyNA(x))) {
+  issue <- .sm_integer_issue(x, allow_na = allow_na)
+  if (!is.null(issue)) {
     .sm_abort_aggregate(
-      paste0("`", column, "` must be integer-like", if (allow_na) " or NA." else "."),
+      paste0("`", column, "` must be integer-like", if (allow_na) " or NA", " (", issue, ")."),
       class = "sitemix_error_invalid_aggregate_schema",
       expected = "integer-like values",
       actual = paste(class(x), collapse = "/"),
@@ -611,7 +715,10 @@
   as.integer(x)
 }
 
-.sm_invalid_aggregate_row <- function(x, i, message, expected = NULL, actual = NULL) {
+.sm_invalid_aggregate_row <- function(
+  x, i, message, expected = NULL, actual = NULL,
+  fix = "Inspect the aggregate numerator/denominator pair before estimation."
+) {
   .sm_abort_aggregate(
     message,
     class = "sitemix_error_invalid_aggregate_row",
@@ -623,10 +730,12 @@
       indicator = x$indicator[[i]],
       row_index = i
     ),
-    fix = "Inspect the aggregate numerator/denominator pair before estimation."
+    fix = fix
   )
 }
 
-.sm_aggregate_sort <- function(out) {
-  out[order(out$site_id, out$year, out$indicator, out$subgroup, na.last = TRUE), , drop = FALSE]
+.sm_aggregate_sort <- function(out, indicator = out$indicator) {
+  keys <- out[c("site_id", "year", "indicator", "subgroup")]
+  keys$indicator <- indicator
+  out[.sm_order_group_keys(keys), , drop = FALSE]
 }

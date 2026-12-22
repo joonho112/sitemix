@@ -389,6 +389,13 @@ test_that("diagnostic object print methods expose compact headers", {
   expect_match(vcov_print[[1]], "sitemix_diagnostics_vcov", fixed = TRUE)
   expect_match(vcov_print[[1]], "PSD", fixed = TRUE)
   expect_match(vcov_print[[1]], "scale", fixed = TRUE)
+
+  # Column slices retain their diagnostic subclass even without header fields.
+  for (part in list(summary[0, ], summary[1], rows[1], matrices[1], matrices["diag_severity"])) {
+    lines <- utils::capture.output(returned <- print(part))
+    expect_identical(returned, part)
+    expect_false(startsWith(lines[[1]], "sitemix_diagnostics_"))
+  }
 })
 
 test_that("sm_diagnose verbose output is optional", {
@@ -412,4 +419,126 @@ test_that("sm_diagnose verbose output is optional", {
   noisy <- paste(noisy, collapse = "\n")
   expect_match(noisy, "sitemix_estimates diagnostics", fixed = TRUE)
   expect_match(noisy, "Scalar uncertainty", fixed = TRUE)
+})
+
+test_that("student diagnostics keep original denominators and distinguish a filtered result", {
+  data <- data.frame(
+    school = rep(c("S001", "S002", "S002"), c(9L, 10L, 3L)),
+    term = rep(c(9L, 10L), c(19L, 3L)),
+    x = rep(0:1, 11L), y = rep(1:0, 11L)
+  )
+  data$x[1:10] <- NA_integer_
+  data$y[10:12] <- NA_integer_
+  expect_warning(
+    out <- sm_estimate(
+      data, "multivariate", indicators = c("x", "y"), id_cols = c("school", "term"),
+      vjt = TRUE, fpc = 20
+    ),
+    class = "sitemix_warning_dropped_rows"
+  )
+  expect_identical(out$site_id, rep("S002", 4L))
+  expect_identical(out$n, c(7L, 7L, 3L, 3L))
+  info <- sm_diagnose(out, verbose = FALSE)
+  audit <- attr(info, "student_counts", exact = TRUE)
+  expect_identical(audit$site_id, c("S001", "S002", "S002"))
+  expect_identical(audit$year, c(9L, 9L, 10L))
+  expect_identical(audit$n_input, c(9L, 10L, 3L))
+  expect_identical(audit$n_complete, c(0L, 7L, 3L))
+  expect_identical(audit$dropped, c(TRUE, FALSE, FALSE))
+  expect_identical(audit$in_current, c(FALSE, TRUE, TRUE))
+  expect_identical(info$n_original_input, 22L)
+  expect_identical(info$n_original_complete, 10L)
+  expect_identical(info$n_original_groups, 3L)
+  expect_identical(info$n_original_dropped_groups, 1L)
+  expect_identical(info$n_current_complete, 10L)
+  expect_identical(info$n_groups, 2L)
+
+  subset <- out[2:1, ]
+  partial <- sm_diagnose(subset, verbose = FALSE)
+  audit$in_current <- c(FALSE, TRUE, FALSE)
+  expect_identical(attr(partial, "student_counts"), audit)
+  expect_identical(partial$n_original_input, 22L)
+  expect_identical(partial$n_original_complete, 10L)
+  expect_identical(partial$n_current_complete, 7L)
+  expect_identical(partial$n_groups, 1L)
+  for (level in c("row", "vcov")) {
+    expect_identical(attr(sm_diagnose(subset, level, verbose = FALSE), "student_counts"), audit)
+  }
+  if (requireNamespace("dplyr", quietly = TRUE)) {
+    filtered <- dplyr::filter(out, out$year == 9L)
+    expect_identical(attr(sm_diagnose(filtered, verbose = FALSE), "student_counts"), audit)
+  }
+  empty <- sm_diagnose(out[0, ], verbose = FALSE)
+  expect_identical(empty$n_current_complete, 0L)
+  expect_false(any(attr(empty, "student_counts")$in_current))
+  expect_identical(empty$n_original_dropped_groups, 1L)
+  expect_null(attr(as.data.frame(out), "student_counts"))
+  expect_null(attr(out["site_id"], "student_counts"))
+})
+
+test_that("student attrition is available for each family without inventing histories for counts", {
+  data <- data.frame(
+    site_id = rep(c("A", "B"), each = 3L), year = 2024L,
+    x = c(NA, NA, NA, 1L, NA, 0L), group = c(NA, NA, NA, "r", "s", "r")
+  )
+  expect_warning(a <- sm_estimate(data, "binomial", indicator = "x"), class = "sitemix_warning_dropped_rows")
+  expect_warning(cats <- sm_estimate(data, "multinomial", indicator = "group"), class = "sitemix_warning_dropped_rows")
+  expect_identical(attr(sm_diagnose(a, verbose = FALSE), "student_counts")$n_complete, c(0L, 2L))
+  expect_identical(attr(sm_diagnose(cats, verbose = FALSE), "student_counts")$n_complete, c(0L, 3L))
+  complete <- sm_estimate(data[4:6, ], "multinomial", indicator = "group")
+  audit <- sm_diagnose(complete, verbose = FALSE)
+  expect_identical(audit$n_original_input, 3L)
+  expect_identical(audit$n_original_complete, 3L)
+  expect_identical(audit$n_original_dropped_groups, 0L)
+  expect_identical(audit$n_current_complete, 3L)
+  fit <- sm_estimate_from_counts(diagnose_counts(), "binomial", indicator = "absent")
+  summary <- sm_diagnose(fit, verbose = FALSE)
+  expect_null(attr(summary, "student_counts"))
+  expect_false("n_original_input" %in% names(summary))
+})
+
+test_that("student counts cannot be replaced or grafted onto sufficient counts", {
+  d <- data.frame(site_id = rep(c("S", "T"), each = 4L), year = 2024L, x = 0:1)
+  est <- sm_estimate(d, "binomial", "x")
+  partial <- est[2L, ]
+  original <- attr(est, "student_counts")
+  check <- function(x, replacement) {
+    attr(x, "student_counts") <- replacement
+    err <- tryCatch(sm_diagnose(x, verbose = FALSE), error = identity)
+    expect_s3_class(err, "sitemix_error_design_lost")
+    expect_identical(err$actual, "student_counts")
+  }
+  check(est, "invalid")
+  check(est, NULL)
+  modified <- original
+  modified$n_complete[[2L]] <- 600L
+  check(est, modified)
+  check(partial, original[2L, ])
+  counts <- data.frame(site_id = "S", year = 2024L, n_jt = 4L, c_jt_x = 2L)
+  check(sm_estimate_from_counts(counts, "binomial", "x"), original)
+  expect_identical(sm_diagnose(partial, verbose = FALSE)$n_current_complete, 4L)
+
+  attr(est, "sm_design") <- NULL
+  attr(est, "sm_design_version") <- NULL
+  unverified <- sm_diagnose(est, verbose = FALSE)
+  expect_identical(attr(unverified, "design_status"), "unverified")
+  expect_null(attr(unverified, "student_counts"))
+
+  with_v <- sm_estimate(d, "binomial", "x", vjt = TRUE)
+  attr(with_v, "private_note") <- "unrelated"
+  for (level in c("summary", "row", "vcov")) {
+    report <- sm_diagnose(with_v, level, verbose = FALSE)
+    expect_identical(attr(report, "student_counts")$in_current, c(TRUE, TRUE))
+    expect_null(attr(report, "private_note"))
+    expect_null(attr(report, "sm_design", exact = TRUE))
+    for (value in list(original, modified, "invalid")) {
+      old <- with_v
+      attr(old, "sm_design") <- NULL
+      attr(old, "sm_design_version") <- NULL
+      attr(old, "student_counts") <- value
+      report <- sm_diagnose(old, level, verbose = FALSE)
+      expect_identical(attr(report, "design_status"), "unverified")
+      expect_null(attr(report, "student_counts", exact = TRUE))
+    }
+  }
 })

@@ -221,3 +221,103 @@ test_that("sampling_relation rejects denominator-derived pseudo-provenance", {
     class = "sitemix_error_invalid_sampling_relation"
   )
 })
+
+test_that("wide and long reports retain subgroup rows and their denominators", {
+  raw <- data.frame(
+    site_id = c("T", "S"), year = 2024L, group = c("G2", "G1"),
+    c_jt_x = c(NA, 1L), n_jt_x = c(100L, 10L),
+    c_jt_y = c(NA, 2L), n_jt_y = c(NA, 40L), flag = c("*", "")
+  )
+  original <- raw
+  long <- do.call(rbind, lapply(c("x", "y"), function(label) {
+    data.frame(
+      raw[c("site_id", "year", "group", "flag")], indicator = label,
+      c_jt = raw[[paste0("c_jt_", label)]], n_jt = raw[[paste0("n_jt_", label)]]
+    )
+  }))
+  report <- function(data) {
+    sm_suppression_report(
+      data, by = c("subgroup", "year", "indicator"), subgroup_col = "group",
+      suppression_col = "flag", suppression_flag_value = "*"
+    )
+  }
+  ref <- report(long)
+  expect_identical(ref$subgroup, c("G1", "G1", "G2", "G2"))
+  expect_identical(ref$indicator, c("x", "y", "x", "y"))
+  expect_equal(ref$n_rows, rep(1L, 4L))
+  expect_equal(ref$n_tier1, c(0L, 0L, 1L, 1L))
+  expect_equal(ref$n_tier2, c(1L, 0L, 0L, 0L))
+  expect_equal(ref$n_tier3, c(0L, 1L, 0L, 0L))
+  expect_equal(ref$n_suppressed_hidden_denominator, c(0L, 0L, 0L, 1L))
+  expect_equal(ref$pct_suppressed, c(0, 0, 1, 1))
+  expect_equal(ref$median_n_suppressed, c(NA, NA, 100, NA))
+  expect_identical(report(raw), ref)
+  expect_identical(report(raw[2:1, ]), ref)
+  expect_identical(raw, original)
+
+  wide <- raw[c("site_id", "year", "group", "c_jt_x", "n_jt_x")]
+  names(wide)[5L] <- "n_jt"
+  simple <- sm_suppression_report(wide, subgroup_col = "group")
+  expect_equal(simple$n_rows, c(1L, 1L))
+  expect_identical(simple$subgroup, c("G1", "G2"))
+  expect_equal(simple$pct_suppressed, c(0, 1))
+})
+
+test_that("direct D0 and D1 reject unpivoted groups in either layout", {
+  raw <- data.frame(
+    site_id = "S", year = 2024L, group = c("G1", "G2"),
+    c_jt_x = c(1L, 5L), n_jt = c(10L, 20L)
+  )
+  for (family in c("binomial", "multivariate")) {
+    multi <- family == "multivariate"
+    wide <- raw
+    if (multi) wide$c_jt_y <- c(4L, 6L)
+    long <- data.frame(raw[c("site_id", "year", "group", "n_jt")], indicator = "x", c_jt = raw$c_jt_x)
+    if (multi) long <- rbind(long, transform(long, indicator = "y", c_jt = wide$c_jt_y))
+    pivot <- if (multi) "sm_pivot_subgroups_to_indicators" else "sm_pivot_subgroups_to_sites"
+    for (x in list(wide, long)) {
+      err <- rlang::catch_cnd(sm_estimate_from_aggregates(x, family, subgroup_col = "group"))
+      expect_identical(class(err)[1L], "sitemix_error_invalid_framing")
+      expect_s3_class(err, "sitemix_error")
+      expect_identical(err$actual, "subgroup rows present")
+      expect_match(err$message, "subgroup", fixed = TRUE)
+      expect_match(err$fix, pivot, fixed = TRUE)
+    }
+  }
+  args <- list(data = raw, subgroup_col = "group", numerator_col = "c_jt_x", denominator_col = "n_jt")
+  sites <- do.call(sm_pivot_subgroups_to_sites, args)
+  indicators <- do.call(sm_pivot_subgroups_to_indicators, args)
+  a <- sm_estimate_from_aggregates(sites, "binomial", framing = "subgroup_as_site")
+  b <- state_quiet_d1(sm_estimate_from_aggregates(
+    indicators, "multivariate", framing = "subgroup_as_indicator", sampling_relation = "different_units"
+  ))
+  expect_equal(a$theta_raw[match(c("S_G1", "S_G2"), a$site_id)], c(0.1, 0.25))
+  expect_equal(b$theta_raw[match(c("G1", "G2"), b$indicator)], c(0.1, 0.25))
+})
+
+test_that("framing is resolved before suppression or duplicate handling", {
+  x <- data.frame(
+    site_id = "S", year = 2024L, subgroup = c(NA_character_, "<NA>"),
+    c_jt_x = NA_integer_, n_jt = NA_integer_, suppression_flag = TRUE
+  )
+  for (multi in c(FALSE, TRUE)) {
+    if (multi) x$c_jt_y <- NA_integer_
+    family <- if (multi) "multivariate" else "binomial"
+    expect_error(
+      sm_estimate_from_aggregates(x, family),
+      class = "sitemix_error_invalid_framing"
+    )
+  }
+})
+
+test_that("duplicate checking compares complete aggregate keys", {
+  x <- data.frame(
+    site_id = c("S\r2024", "S"), year = 2024L,
+    indicator = c("x", "2024\rx"), subgroup = NA_character_
+  )
+  validate <- sitemix:::.sm_validate_aggregate_duplicate_keys
+  expect_no_error(validate(x))
+  x <- rbind(x, transform(x, subgroup = "<NA>"))
+  expect_no_error(validate(x))
+  expect_error(validate(rbind(x, x[1L, ])), class = "sitemix_error_invalid_aggregate_row")
+})

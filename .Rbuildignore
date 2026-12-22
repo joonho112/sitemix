@@ -23,7 +23,15 @@
 ^README[.]Rmd$
 ^README[.]html$
 ^vignettes/.*[.]html$
-^inst/scripts/build-regression-baselines[.]R$
+^tools(/|$)
+^tests/testthat/_data/test-architecture(/|$)
+^tests/testthat/_data/smoothing(/|$)
 ^doc$
 ^Meta$
 ^paper(/|$)
+^diagnosis-book(/|$)
+^[.][^/]+(/|$)
+^(.*/)?[.]env([.].*)?$
+^(.*/)?[.]R(environ|profile)$
+^.*[.](pem|key|log)$
+^(.*/)?(performance|bench)-smoke[^/]*[.](csv|txt)$

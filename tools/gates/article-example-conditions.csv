@@ -1,0 +1,646 @@
+id,article,kept_in,location,original
+a1-06-3.1,a1,article,teaser,nrow(frpm_2024) == 50L
+a1-06-4.1,a1,article,teaser,"all(frpm_2024$indicator == ""frpm"")"
+a1-06-5.1,a1,article,teaser,"all(frpm_2024$estimate_scale == ""arcsine"")"
+a1-06-6.1,a1,article,teaser,all(is.finite(frpm_2024$theta_hat))
+a1-06-7.1,a1,article,teaser,all(frpm_2024$se > 0)
+a1-06-8.1,a1,article,teaser,"""var_method"" %in% names(frpm_2024)"
+a1-06-9.1,a1,article,teaser,"all(frpm_2024$var_method == ""arcsine_vst"")"
+a1-new-1,a1,article,teaser,
+a1-new-2,a1,article,teaser,
+a1-new-3,a1,article,teaser,
+a1-new-4,a1,article,three-sites,
+a1-new-5,a1,article,three-sites,
+a1-new-6,a1,article,all-sites,
+a1-new-7,a1,article,all-sites,
+a1-new-8,a1,article,all-sites,
+a1-06-1.1,a1,article,diagnose,check$n_original_input == 1544L
+a1-06-1.2,a1,article,diagnose,check$n_original_complete == 1544L
+a1-06-2.1,a1,article,diagnose,check$n_flag_small_n == 4L
+a1-06-2.2,a1,article,diagnose,check$n_flag_below_accountability == 33L
+a2-07-1.1,a2,article,student-rows,nrow(est_rows) == 50L
+a2-07-4.1,a2,article,student-rows,"identical(unique(est_rows$estimate_scale), ""arcsine"")"
+a2-new-1,a2,article,student-rows,
+a2-new-2,a2,article,student-rows,
+a2-new-3,a2,article,student-rows,
+a2-07-2.1,a2,article,counts,nrow(est_counts) == 50L
+a2-06-1.1,a2,article,counts,"identical(est_counts$site_id, snap_2024$site_id)"
+a2-06-1.2,a2,article,counts,"identical(est_counts$year, snap_2024$year)"
+a2-06-1.3,a2,article,counts,"identical(est_counts$n, snap_2024$n)"
+a2-06-1.4,a2,article,counts,"isTRUE(all.equal(est_counts$theta_raw, snap_2024$theta_raw))"
+a2-06-1.5,a2,article,counts,"isTRUE(all.equal(est_counts$theta_hat, snap_2024$theta_hat))"
+a2-06-1.6,a2,article,counts,"isTRUE(all.equal(est_counts$se, snap_2024$se))"
+a2-new-4,a2,article,counts,
+a2-04-1.1,a2,article,joint-count,"identical(rownames(V2), rev(labels_b))"
+a2-04-2.1,a2,article,joint-count,"isTRUE(all.equal(V1, V2[labels_b, labels_b]))"
+a2-new-5,a2,article,joint-count,
+a2-new-6,a2,article,joint-count,
+a2-new-7,a2,article,joint-count,
+a2-07-3.1,a2,article,published,nrow(est_agg) == 50L
+a2-07-5.1,a2,article,published,"identical(unique(est_agg$estimate_scale), ""arcsine"")"
+a2-05-1.1,a2,article,published,"identical(est_rows$site_id, est_agg$site_id)"
+a2-05-1.2,a2,article,published,"identical(est_rows$year, est_agg$year)"
+a2-05-1.3,a2,article,published,"identical(est_rows$n, est_agg$n)"
+a2-05-1.4,a2,article,published,"isTRUE(all.equal(est_rows$theta_raw, est_agg$theta_raw))"
+a2-05-1.5,a2,article,published,"isTRUE(all.equal(est_rows$se, est_agg$se))"
+a2-new-8,a2,article,three-inputs,
+a2-new-9,a2,article,all-sites,
+a3-new-17,a3,article,plug-in,
+a3-new-1,a3,article,plug-in,
+a3-new-2,a3,article,plug-in,
+a3-new-3,a3,article,plug-in,
+a3-08-5.1,a3,article,wilson,"all(wf$var_method[wf$theta_raw %in% c(0, 1)] == ""wilson_boundary_surrogate"")"
+a3-new-4,a3,article,wilson,
+a3-new-5,a3,article,wilson,
+a3-new-6,a3,article,wilson,
+a3-new-7,a3,article,wilson,
+a3-08-6.1,a3,article,three-methods,"all(ac$var_method[ac$theta_raw %in% c(0, 1)] == ""agresti_coull_boundary_surrogate"")"
+a3-new-8,a3,article,three-methods,
+a3-new-9,a3,article,three-methods,
+a3-08-1.1,a3,article,scales,nrow(arc) == 50L
+a3-08-2.1,a3,article,scales,"all(arc$indicator == ""frpm"")"
+a3-08-3.1,a3,article,scales,all(is.finite(arc$theta_hat))
+a3-08-4.1,a3,article,scales,all(arc$se > 0)
+a3-new-10,a3,article,scales,
+a3-new-11,a3,article,scales,
+a3-new-12,a3,article,scales,
+a3-new-13,a3,article,arcsine-se,
+a3-new-14,a3,article,arcsine-se,
+a3-08-7.1,a3,article,accountability,"identical(strict$theta_hat, arc$theta_hat)"
+a3-08-8.1,a3,article,accountability,"identical(strict$se, arc$se)"
+a3-new-15,a3,article,accountability,
+a3-06-1.1,a3,article,finite-population,"finite$se_raw[finite$site_id == ""census""] == 0"
+a3-06-1.2,a3,article,finite-population,"finite$se_raw[finite$site_id == ""sample""] > 0"
+a3-new-16,a3,article,finite-population,
+a3-07-1.1,a3,test,test-engine-binomial.R::binomial engine count input is equivalent to student input,"identical(snap_rows$site_id, snap_cnts$site_id)"
+a3-07-2.1,a3,test,test-engine-binomial.R::binomial engine count input is equivalent to student input,"identical(snap_rows$year, snap_cnts$year)"
+a3-07-3.1,a3,test,test-engine-binomial.R::binomial engine count input is equivalent to student input,"identical(snap_rows$n, snap_cnts$n)"
+a3-07-4.1,a3,test,test-engine-binomial.R::binomial engine count input is equivalent to student input,"all.equal(snap_rows$theta_hat, snap_cnts$theta_hat, tolerance = 1e-10)"
+a3-07-5.1,a3,test,test-engine-binomial.R::binomial engine count input is equivalent to student input,"all.equal(snap_rows$se, snap_cnts$se, tolerance = 1e-10)"
+a4-10-1.1,a4,article,overlapping,nrow(benefits_2024) == 200L
+a4-10-2.1,a4,article,overlapping,"inherits(benefits_2024$V[[1]], ""sm_vcov"")"
+a4-10-3.1,a4,article,overlapping,"benefits_2024$V[[1]]$vcov_method == ""sur"""
+a4-10-4.1,a4,article,overlapping,"benefits_2024$V[[1]]$vcov_scale == ""raw"""
+a4-10-5.1,a4,article,overlapping,"min(eigen(as.matrix(benefits_2024$V[[1]]), symmetric = TRUE)$values) >= -1e-10"
+a4-new-1,a4,article,overlapping,
+a4-new-2,a4,article,overlapping-matrix,
+a4-new-3,a4,article,overlapping-matrix,
+a4-new-4,a4,article,overlapping-matrix,
+a4-new-5,a4,article,overlapping-matrix,
+a4-new-6,a4,article,overlapping-matrix,
+a4-new-7,a4,article,overlapping-matrix,
+a4-new-8,a4,article,read-matrix,
+a4-04-1.1,a4,article,complete-rows,audit$n_original_input == 1544L
+a4-04-1.2,a4,article,complete-rows,audit$n_original_complete == 1532L
+a4-04-1.3,a4,article,complete-rows,audit$n_original_dropped_groups == 1L
+a4-04-1.4,a4,article,complete-rows,nrow(retained) == 98L
+a4-04-1.5,a4,article,complete-rows,"!any(retained$site_id == ""S001"")"
+a4-04-1.6,a4,article,complete-rows,"all(retained$n[retained$site_id == ""S002""] == 7L)"
+a4-new-9,a4,article,complete-rows,
+a4-new-10,a4,article,complete-rows,
+a4-10-6.1,a4,article,language,nrow(language_2024) == 150L
+a4-10-7.1,a4,article,language,"language_2024$V[[1]]$vcov_method == ""multinomial"""
+a4-07-1.1,a4,article,language,"identical(first_language$indicator_order, c(""english"", ""other"", ""spanish""))"
+a4-new-11,a4,article,language,
+a4-10-8.1,a4,article,language-matrix,max(abs(rowSums(as.matrix(language_2024$V[[1]])))) < 1e-10
+a4-new-12,a4,article,language-matrix,
+a4-new-13,a4,article,language-matrix,
+a4-new-14,a4,article,language-matrix,
+a4-new-15,a4,article,one-indicator,
+a4-new-16,a4,article,one-indicator,
+a4-new-17,a4,article,one-indicator,
+a4-new-18,a4,article,one-indicator,
+a5-16-1.1,a5,article,one-rate,nrow(est_d0) == 50L
+a5-16-2.1,a5,article,one-rate,"identical(unique(est_d0$estimate_scale), ""arcsine"")"
+a5-new-1,a5,article,one-rate,
+a5-new-2,a5,article,one-rate,
+a5-06-1.1,a5,article,one-rate,"identical(one_rate$theta_raw, est_d0$theta_raw)"
+a5-07-1.1,a5,article,wide,"identical(meal_rate$site_id, one_rate$site_id)"
+a5-07-1.2,a5,article,wide,"identical(meal_rate$year, one_rate$year)"
+a5-07-1.3,a5,article,wide,"identical(meal_rate$n, one_rate$n)"
+a5-07-1.4,a5,article,wide,"identical(meal_rate$theta_raw, one_rate$theta_raw)"
+a5-new-20,a5,article,wide,
+a5-16-3.1,a5,article,two-rates,nrow(est_d1) == 100L
+a5-16-4.1,a5,article,two-rates,"est_d1$V[[1]]$vcov_method == ""working_independence"""
+a5-16-5.1,a5,article,two-rates,all(diag(as.matrix(est_d1$V[[1]])) > 0)
+a5-16-6.1,a5,article,two-rates,max(abs(as.matrix(est_d1$V[[1]])[lower.tri(as.matrix(est_d1$V[[1]]))])) < 1e-12
+a5-09-1.1,a5,article,two-rates,"identical(first$indicator, c(""frpm"", ""snap""))"
+a5-09-1.2,a5,article,two-rates,all(first$n == 9L)
+a5-09-1.3,a5,article,two-rates,"isTRUE(all.equal(first$theta_raw, c(1, 2)/9))"
+a5-09-1.4,a5,article,two-rates,"isTRUE(all.equal(unname(diag(V_d1)), rep(1/36, 2)))"
+a5-new-3,a5,article,two-rates-plot,
+a5-new-4,a5,article,two-rates-plot,
+a5-04-1.1,a5,article,publisher-csv,"all(is.na(published$c_jt) | grepl(""^[0-9]+$"", published$c_jt))"
+a5-04-2.1,a5,article,publisher-csv,"identical(published$site_id, c(""001"", ""002"", ""003""))"
+a5-04-2.2,a5,article,publisher-csv,"identical(published$suppression_flag, c(""*"", ""*"", """"))"
+a5-new-5,a5,article,publisher-csv,
+a5-16-7.1,a5,article,framing-x,nrow(fx) == 10L
+a5-14-1.1,a5,article,framing-x,!anyDuplicated(x_keys[1:3])
+a5-new-6,a5,article,framing-x,
+a5-new-7,a5,article,framing-x,
+a5-new-8,a5,article,framing-x,
+a5-new-9,a5,article,framing-x,
+a5-16-8.1,a5,article,framing-y,nrow(fy) == 10L
+a5-14-1.2,a5,article,framing-y,!anyDuplicated(y_keys[1:3])
+a5-14-1.3,a5,article,framing-y,"nrow(merge(x_keys, y_keys)) == nrow(subgroups)"
+a5-14-1.4,a5,article,framing-y,"nrow(merge(x_keys, subgroups)) == nrow(subgroups)"
+a5-new-10,a5,article,framing-y,
+a5-new-11,a5,article,suppression,
+a5-new-12,a5,article,suppression,
+a5-new-13,a5,article,suppression,
+a6-new-1,a6,article,estimates,
+a6-new-2,a6,article,estimates,
+a6-10-2.1,a6,article,flags,"inherits(diag_r, ""sitemix_diagnostics_row"")"
+a6-10-5.1,a6,article,flags,nrow(diag_r) == 50L
+a6-10-6.1,a6,article,flags,sum(diag_r$flag_small_n & diag_r$flag_below_accountability) == 4L
+a6-10-6.2,a6,article,flags,sum(diag_r$flag_below_accountability) == 33L
+a6-new-3,a6,article,flags,
+a6-new-4,a6,article,notes,
+a6-new-5,a6,article,notes,
+a6-10-1.1,a6,article,summary,"inherits(diag_s, ""sitemix_diagnostics_summary"")"
+a6-10-4.1,a6,article,summary,nrow(diag_s) == 1L
+a6-10-7.1,a6,article,summary,diag_s$scalar_uncertainty_finite == TRUE
+a6-10-8.1,a6,article,summary,diag_s$scalar_se_positive == TRUE
+a6-10-9.1,a6,article,summary,diag_s$indicator_scale_consistent == TRUE
+a6-new-6,a6,article,summary,
+a6-new-7,a6,article,summary,
+a6-04-1.1,a6,article,student-counts,one_site$n_original_groups == 50L
+a6-04-1.2,a6,article,student-counts,one_site$n_original_dropped_groups == 0L
+a6-04-1.3,a6,article,student-counts,sum(students$in_current) == 1L
+a6-04-1.4,a6,article,student-counts,one_site$n_current_complete == 9L
+a6-new-8,a6,article,student-counts,
+a6-10-3.1,a6,article,covariance,"inherits(diag_v, ""sitemix_diagnostics_vcov"")"
+a6-10-6.3,a6,article,covariance,all(diag_v$v_valid)
+a6-10-6.4,a6,article,covariance,!any(diag_v$estimate_vcov_scale_compatible)
+a6-new-9,a6,article,covariance,
+a6-new-10,a6,article,suppression,
+a6-new-11,a6,article,suppression,
+a6-08-1.1,a6,article,marker,flags$n_tier1 == 1L
+a6-08-1.2,a6,article,marker,flags$n_tier2 == 2L
+a6-08-1.3,a6,article,marker,"identical(rates$flag_suppressed, c(FALSE, FALSE, TRUE))"
+a6-new-12,a6,article,marker,
+a6-new-13,a6,article,marker,
+a6-new-14,a6,article,marker,
+a6-09-1.1,a6,article,hidden-denominator,hidden$n_tier1 == 2L
+a6-09-1.2,a6,article,hidden-denominator,hidden$n_denominator_missing == 1L
+a6-09-1.3,a6,article,hidden-denominator,all(is.na(scenario$theta_raw))
+a6-09-1.4,a6,article,hidden-denominator,all(is.na(scenario$se))
+a6-09-1.5,a6,article,hidden-denominator,scenario$sensitivity_var_raw[1] == 0.0625
+a6-09-1.6,a6,article,hidden-denominator,is.na(scenario$sensitivity_var_raw[2])
+a6-09-1.7,a6,article,hidden-denominator,check_n$min_n == 4
+a6-09-1.8,a6,article,hidden-denominator,check_n$median_n == 4
+a6-09-1.9,a6,article,hidden-denominator,check_n$max_n == 4
+a6-new-15,a6,article,hidden-denominator,
+a7-new-1,a7,article,estimates,
+a7-new-2,a7,article,estimates,
+a7-08-2.1,a7,article,smoothing,"""se_smoothed"" %in% names(est_s)"
+a7-08-3.1,a7,article,smoothing,all(est_s$se_smoothed > 0)
+a7-08-4.1,a7,article,smoothing,all(est_s$se == est$se)
+a7-08-8.1,a7,article,smoothing,"attr(est_s, ""smoothing"")$n_eligible == nrow(est)"
+a7-new-3,a7,article,smoothing,
+a7-new-4,a7,article,smoothing,
+a7-new-5,a7,article,smoothing,
+a7-new-30,a7,article,smoothing,
+a7-new-6,a7,article,smoothing,
+a7-new-7,a7,article,smoothing,
+a7-08-1.1,a7,article,smoothing-scope,sum(est$n >= 11L & est$n <= 29L) == 27L
+a7-08-9.1,a7,article,published,nrow(est_d1) == 3 * nrow(d1)
+a7-08-5.1,a7,article,frechet,"inherits(env, ""sm_frechet_envelope"")"
+a7-08-6.1,a7,article,frechet,length(env$projected_negative_dependence_stress) == nrow(d1)
+a7-08-7.1,a7,article,frechet,"all(env$raw_pairwise_intervals$interval_scope == ""formal_raw_pairwise_interval"")"
+a7-08-9.2,a7,article,frechet,nrow(env$raw_pairwise_intervals) == nrow(d1)
+a7-08-9.3,a7,article,frechet,"all(env$raw_pairwise_intervals$indicator_1 == ""frpm"")"
+a7-08-9.4,a7,article,frechet,"all(env$raw_pairwise_intervals$indicator_2 == ""snap"")"
+a7-08-1.2,a7,article,frechet,"env$raw_pairwise_intervals$site_id[1] == ""S001"""
+a7-08-1.3,a7,article,frechet,env$raw_pairwise_intervals$n_common[1] == 9L
+a7-08-1.4,a7,article,frechet,abs(env$raw_pairwise_intervals$pairwise_covariance_lower[1] + 2/729) < 1e-12
+a7-08-1.5,a7,article,frechet,abs(env$raw_pairwise_intervals$pairwise_covariance_upper[1] - 7/729) < 1e-12
+a7-08-10.1,a7,article,frechet,all(!projection_check$projection_attempted)
+a7-new-8,a7,article,frechet,
+a7-new-9,a7,article,frechet,
+a7-new-10,a7,article,differences,
+a7-new-11,a7,article,differences,
+a7-new-12,a7,article,differences,
+a7-new-13,a7,article,three-indicators,
+a7-new-14,a7,article,three-indicators,
+a8-12-1.17,a8,article,overlap,n == 9
+a8-12-1.18,a8,article,overlap,eligible == 1
+a8-12-1.19,a8,article,overlap,enrolled == 2
+a8-12-1.20,a8,article,overlap,both == 0
+a8-new-1,a8,article,overlap,
+a8-new-2,a8,article,overlap,
+a8-new-3,a8,article,overlap,
+a8-08-1.1,a8,article,check-matrices,diag_b$n_identified == nrow(est_b)
+a8-08-1.2,a8,article,check-matrices,!any(diag_b_row$flag_suppressed)
+a8-08-1.3,a8,article,check-matrices,"!identical(diag_b$smoothing_provenance_valid, FALSE)"
+a8-08-1.4,a8,article,check-matrices,"identical(diag_b$v_stale, FALSE)"
+a8-08-1.5,a8,article,check-matrices,all(diag_b_vcov$v_valid)
+a8-08-1.6,a8,article,check-matrices,all(diag_b_vcov$psd_ok)
+a8-08-1.7,a8,article,check-matrices,all(diag_b_vcov$repeated_v_equal)
+a8-08-1.8,a8,article,check-matrices,"!any(diag_b_vcov$diag_severity == ""error"")"
+a8-12-1.2,a8,article,check-matrices,"inherits(est_b, ""sitemix_estimates"")"
+a8-12-1.11,a8,article,check-matrices,diag_b$v_present
+a8-12-1.12,a8,article,check-matrices,diag_b$v_valid
+a8-12-1.13,a8,article,check-matrices,!diag_b$estimate_vcov_scale_compatible
+a8-new-4,a8,article,check-matrices,
+a8-09-1.1,a8,article,differences,"all(covariance_table$site_id == vapply(covariance_table$V, `[[`, character(1), ""site_id""))"
+a8-09-1.2,a8,article,differences,"all(covariance_table$year == vapply(covariance_table$V, `[[`, integer(1), ""year""))"
+a8-09-2.1,a8,article,differences,!anyDuplicated(block$indicator)
+a8-09-2.2,a8,article,differences,"setequal(block$indicator, labels)"
+a8-09-2.3,a8,article,differences,"setequal(names(contrast), labels)"
+a8-09-2.4,a8,article,differences,all(block$K == length(labels))
+a8-09-2.5,a8,article,differences,"all(vapply(block$V, identical, logical(1), v))"
+a8-09-3.1,a8,article,differences,"identical(rownames(V), labels)"
+a8-09-3.2,a8,article,differences,"identical(colnames(V), labels)"
+a8-09-3.3,a8,article,differences,"v$vcov_scale == ""raw"""
+a8-09-3.4,a8,article,differences,"v$diag_contract == ""row_se_raw_squared"""
+a8-09-3.5,a8,article,differences,max(abs(diag(V) - aligned$se_raw^2)) < 1e-12
+a8-09-3.6,a8,article,differences,all(is.finite(aligned$theta_raw))
+a8-09-4.1,a8,article,differences,is.finite(variance)
+a8-09-4.2,a8,article,differences,variance >= -1e-14
+a8-10-1.1,a8,article,differences,nrow(s001) == 1L
+a8-12-1.14,a8,article,differences,nrow(covariance_table) == 50L
+a8-12-1.15,a8,article,differences,!anyDuplicated(covariance_table[keys])
+a8-12-1.16,a8,article,differences,all(covariance_table$contrast_variance >= 0)
+a8-12-1.21,a8,article,differences,abs(s001$contrast_estimate + 1/9) < 1e-12
+a8-12-1.22,a8,article,differences,abs(s001$contrast_variance - 26/729) < 1e-12
+a8-new-5,a8,article,differences,
+a8-new-6,a8,article,differences,
+a8-new-7,a8,article,differences,
+a8-new-8,a8,article,differences,
+a8-new-9,a8,article,difference-plot,
+a8-new-10,a8,article,difference-plot,
+a8-new-11,a8,article,difference-plot,
+a8-new-12,a8,article,difference-plot,
+a8-new-13,a8,article,difference-plot,
+a8-03-1.1,a8,article,weights,all(is.finite(weighted_rows$iv_weight))
+a8-03-1.2,a8,article,weights,all(weighted_rows$iv_weight > 0)
+a8-12-1.1,a8,article,weights,"inherits(est_a, ""sitemix_estimates"")"
+a8-12-1.3,a8,article,weights,diag_a$scalar_uncertainty_finite
+a8-12-1.4,a8,article,weights,diag_a$scalar_se_positive
+a8-12-1.5,a8,article,weights,diag_a$indicator_scale_consistent
+a8-12-1.6,a8,article,weights,nrow(scalar_input) == nrow(est_a)
+a8-12-1.7,a8,article,weights,nrow(weighted_rows) == 50L
+a8-12-1.8,a8,article,weights,"all(weighted_rows$estimate_scale == ""arcsine"")"
+a8-12-1.9,a8,article,weights,max(abs(weighted_rows$iv_weight - 4 * weighted_rows$n)) < 1e-12
+a8-new-14,a8,article,weights,
+a8-12-1.10,a8,article,no-weight,all(is.na(alternatives$iv_weight[-1L]))
+a8-new-15,a8,article,no-weight,
+a8-new-16,a8,article,no-weight,
+a8-new-17,a8,article,no-weight,
+a8-new-18,a8,article,no-weight,
+a8-07-1.1,a8,article,save,"identical(est_b, restored)"
+a8-07-1.2,a8,article,save,"sm_diagnose(restored, verbose = FALSE)$v_valid"
+a8-05-1.1,a8,article,share,nrow(all_groups) == 50L
+a8-05-1.2,a8,article,share,sum(all_groups$in_current) == 1L
+a8-05-2.1,a8,article,share,"is.null(attr(report, ""student_counts""))"
+a8-new-19,a8,article,share,
+a8-new-20,a8,article,one-indicator,
+a8-12-1.23,a8,article,one-indicator,abs(possible$se_pp[possible$both == both] - 100 * s001$contrast_se) < 1e-12
+a8-new-21,a8,article,one-indicator,
+a9-10-1.2,a9,article,prep,nrow(dat) == 1544L
+a9-10-2.2,a9,article,prep,median(as.numeric(site_year_n)) == 24
+a9-new-1,a9,article,prep,
+a9-new-21,a9,article,prep,
+a9-10-1.1,a9,article,estimate,nrow(est) == 50L
+a9-10-2.1,a9,article,estimate,median(est$n) == 23.5
+a9-10-9.1,a9,article,estimate,!any(est$flag_zero_cell)
+a9-10-10.1,a9,article,estimate,"all(est$indicator == ""frpm"")"
+a9-10-13.1,a9,article,estimate,"all(est$estimate_scale == ""arcsine"")"
+a9-10-14.1,a9,article,estimate,all(is.finite(est$theta_hat))
+a9-new-2,a9,article,estimate,
+a9-new-3,a9,article,estimate,
+a9-new-4,a9,article,estimate,
+a9-08-1.1,a9,article,estimate,"identical(est_sensitivity$se, est$se)"
+a9-08-1.2,a9,article,estimate,max(abs(est_sensitivity$se_smoothed - est$se)) < 1e-10
+a9-10-17.1,a9,article,estimate,"!""se_smoothed"" %in% names(est)"
+a9-new-5,a9,article,all-years,
+a9-new-6,a9,article,all-years,
+a9-new-18,a9,article,all-years,
+a9-new-7,a9,article,all-years,
+a9-new-19,a9,article,all-years,
+a9-new-20,a9,article,all-years,
+a9-10-11.1,a9,article,diagnose,check$scalar_uncertainty_finite
+a9-10-11.2,a9,article,diagnose,check$scalar_se_positive
+a9-10-12.1,a9,article,diagnose,check$indicator_scale_consistent
+a9-new-8,a9,article,diagnose,
+a9-new-9,a9,article,diagnose,
+a9-06-1.1,a9,article,published-sites,"V$vcov_scale == ""raw"""
+a9-10-3.1,a9,article,published-sites,s001$n == 9L
+a9-10-3.2,a9,article,published-sites,joint$n[index[2L]] == 26L
+a9-10-4.1,a9,article,published-sites,"round(s001$theta_raw, 3) == 0.111"
+a9-10-4.2,a9,article,published-sites,"round(s001$se_raw, 3) == 0.105"
+a9-10-5.1,a9,article,published-sites,"round(s001$theta_hat, 3) == 0.34"
+a9-10-5.2,a9,article,published-sites,"round(s001$se, 3) == 0.167"
+a9-10-6.1,a9,article,published-sites,"all(round(raw_cov, 6) == c(-0.002743, 0.0033))"
+a9-new-10,a9,article,published-sites,
+a9-new-11,a9,article,published-sites,
+a9-10-7.1,a9,article,illustrative-rank,sum(before <= 10 & after <= 10) == 8
+a9-10-8.1,a9,article,illustrative-rank,"all(positions$before[sites] == c(8, 9, 10, 50))"
+a9-10-8.2,a9,article,illustrative-rank,"all(positions$after[sites] == c(13, 8, 14, 45))"
+a9-10-8.3,a9,article,illustrative-rank,"all(positions$n[sites] == c(12, 36, 14, 9))"
+a9-new-12,a9,article,illustrative-rank,
+a9-new-13,a9,article,illustrative-rank,
+a9-new-14,a9,article,illustrative-rank,
+a9-new-15,a9,article,illustrative-rank,
+a9-new-16,a9,article,illustrative-rank,
+a9-10-15.1,a9,article,uncertainty-export,nrow(analysis_input) == nrow(est)
+a9-10-16.1,a9,article,uncertainty-export,"identical(analysis_input$std_error, est$se)"
+a9-new-17,a9,article,uncertainty-export,
+m1-new-1,m1,article,repeated-samples,
+m1-new-2,m1,article,repeated-samples,
+m1-new-3,m1,article,repeated-samples,
+m1-02-1.1,m1,article,s001,nrow(est) == 50L
+m1-02-1.2,m1,article,s001,all(is.finite(est$theta_hat))
+m1-02-2.1,m1,article,s001,"all(c(""theta_hat"", ""se"", ""estimate_scale"") %in% names(est))"
+m1-02-3.1,m1,article,s001,"identical(unique(est$estimate_scale), ""arcsine"")"
+m1-02-4.1,m1,article,s001,all(is.finite(est$se))
+m1-02-5.1,m1,article,s001,all(est$se >= 0)
+m1-02-6.1,m1,article,s001,"all(c(""flag_small_n"", ""flag_zero_cell"") %in% names(diag_r))"
+m1-02-7.1,m1,article,s001,"!any(diag_r$diag_severity == ""error"", na.rm = TRUE)"
+m1-02-8.1,m1,article,s001,est$n[i] == 9L
+m1-02-8.2,m1,article,s001,abs(est$theta_raw[i] - 1/9) < 1e-12
+m1-02-8.3,m1,article,s001,abs(est$se[i] - 1/6) < 1e-12
+m1-02-8.4,m1,article,s001,"est$V[[i]]$vcov_scale == ""arcsine_delta"""
+m1-02-8.5,m1,article,s001,"abs(as.matrix(est$V[[i]])[1, 1] - est$se[i]^2) < 1e-12"
+m1-new-4,m1,article,s001,
+m1-new-5,m1,article,s001,
+m1-new-6,m1,article,s001,
+m1-new-7,m1,article,s001,
+m2-new-1,m2,article,three-scales,
+m2-new-2,m2,article,three-scales,
+m2-new-3,m2,article,three-scales,
+m2-new-4,m2,article,three-scales,
+m2-new-5,m2,article,three-scales,
+m2-new-6,m2,article,three-scales,
+m2-new-7,m2,article,exact-arcsine,
+m2-new-8,m2,article,exact-arcsine,
+m2-new-9,m2,article,exact-arcsine,
+m2-new-10,m2,article,exact-arcsine,
+m2-new-11,m2,article,exact-arcsine,
+m2-02-1.1,m2,article,records-and-counts,"all.equal(est$theta_hat[interior], manual_theta, tolerance = 1e-10)"
+m2-02-2.1,m2,article,records-and-counts,"all.equal(est$se[interior], manual_se, tolerance = 1e-10)"
+m2-02-3.1,m2,article,records-and-counts,length(interior) > 0L
+m2-02-3.2,m2,article,records-and-counts,nrow(est) == 50L
+m2-02-3.3,m2,article,records-and-counts,"identical(est$site_id, est_counts$site_id)"
+m2-02-3.4,m2,article,records-and-counts,"identical(est$year, est_counts$year)"
+m2-02-3.5,m2,article,records-and-counts,"identical(est$indicator, est_counts$indicator)"
+m2-02-3.6,m2,article,records-and-counts,"identical(est$n, est_counts$n)"
+m2-02-4.1,m2,article,records-and-counts,"all.equal(est$theta_hat, est_counts$theta_hat, tolerance = 1e-10)"
+m2-02-5.1,m2,article,records-and-counts,"all.equal(est$se, est_counts$se, tolerance = 1e-10)"
+m2-03-1.1,m2,article,boundary,"all.equal(toy_raw$se[toy_raw$site_id == ""A""], manual_wilson, tolerance = 1e-10)"
+m2-03-2.1,m2,article,boundary,"toy_raw$var_method[toy_raw$site_id == ""A""] == ""wilson_boundary_surrogate"""
+m2-new-12,m2,article,boundary,
+m2-new-13,m2,article,boundary,
+m2-new-14,m2,article,boundary,
+m2-03-3.1,m2,article,logit-at-b,"all.equal(toy_logit$theta_hat, log(0.5/0.5), tolerance = 1e-10)"
+m2-03-3.2,m2,article,logit-at-b,abs(toy_logit$se - 1/sqrt(10 * 0.5 * 0.5)) < 1e-12
+m2-03-4.1,m2,article,logit-at-b,"inherits(logit_boundary, ""sitemix_error_estimate_var_method"")"
+m2-04-1.1,m2,article,sample-fpc,"all.equal(fpc_plugin$se, (1/(2 * sqrt(8))) * sqrt(12/19), tolerance = 1e-12)"
+m2-04-2.1,m2,article,sample-fpc,"all.equal(fpc_plugin$variance_multiplier_applied, 12/19, tolerance = 1e-12)"
+m2-04-3.1,m2,article,sample-fpc,"all.equal(fpc_corrected$se, (1/(2 * sqrt(7))) * sqrt(12/20), tolerance = 1e-12)"
+m2-04-4.1,m2,article,sample-fpc,"all.equal(fpc_corrected$variance_multiplier_applied, 12/20, tolerance = 1e-12)"
+m2-04-5.1,m2,article,sample-fpc,"identical(fpc_corrected$n_eff, 8)"
+m2-new-15,m2,article,sample-fpc,
+m2-05-1.1,m2,article,anscombe-census,fit$theta_raw == 0
+m2-05-1.2,m2,article,anscombe-census,fit$n_eff == 10.5
+m2-05-1.3,m2,article,anscombe-census,abs(fit$theta_hat - asin(sqrt(0.375/10.75))) < 1e-12
+m2-05-1.4,m2,article,anscombe-census,abs(fit$se^2 - q/(4 * 10.5)) < 1e-12
+m2-05-1.5,m2,article,anscombe-census,"abs(as.matrix(fit$V[[1]])[1, 1] - fit$se^2) < 1e-12"
+m2-new-16,m2,article,anscombe-census,
+m3-new-1,m3,article,overlap,
+m3-new-2,m3,article,overlap,
+m3-new-3,m3,article,overlap,
+m3-new-4,m3,article,overlap,
+m3-02-1.1,m3,article,covariance-by-hand,"identical(rownames(V1), c(""frpm"", ""snap""))"
+m3-02-1.2,m3,article,covariance-by-hand,"identical(colnames(V1), rownames(V1))"
+m3-02-2.1,m3,article,covariance-by-hand,n == est$n[1L]
+m3-02-2.2,m3,article,covariance-by-hand,"all.equal(V1[""frpm"", ""snap""], manual_sigma, tolerance = 1e-10)"
+m3-02-3.1,m3,article,covariance-by-hand,min(eig_V1) >= -tol_V1
+m3-02-4.1,m3,article,covariance-by-hand,"est$V[[1L]]$vcov_method == ""sur"""
+m3-02-5.1,m3,article,covariance-by-hand,"est$V[[1L]]$vcov_scale == ""raw"""
+m3-02-6.1,m3,article,covariance-by-hand,"est$V[[1L]]$diag_contract == ""row_se_raw_squared"""
+m3-02-7.1,m3,article,covariance-by-hand,"est$estimate_scale[[1L]] == ""arcsine"""
+m3-02-8.1,m3,article,covariance-by-hand,"est$V[[1L]]$psd_repair == ""none"""
+m3-new-5,m3,article,covariance-by-hand,
+m3-03-1.1,m3,article,raw-diagonal,"all.equal(unname(diag(V1)), first_site$se_raw^2, tolerance = 1e-10)"
+m3-new-6,m3,article,raw-diagonal,
+m3-new-7,m3,article,raw-diagonal,
+m3-04-1.1,m3,article,finite-population-matrix,"all.equal(as.matrix(finite_plugin$V[[1L]]), V1 * q, tolerance = 1e-10)"
+m3-04-2.1,m3,article,finite-population-matrix,"all.equal(as.matrix(finite_bc$V[[1L]]), expected_bc, tolerance = 1e-10)"
+m3-04-3.1,m3,article,finite-population-matrix,all(as.matrix(census$V[[1L]]) == 0)
+m3-04-3.2,m3,article,finite-population-matrix,all(census$se_raw == 0)
+m3-04-3.3,m3,article,finite-population-matrix,all(census$se == 0)
+m3-new-8,m3,article,finite-population-matrix,
+m3-new-9,m3,article,finite-population-matrix,
+m3-new-10,m3,article,finite-population-matrix,
+m3-05-1.1,m3,article,joint-counts,"identical(dimnames(V_b), list(labels_b, labels_b))"
+m3-05-1.2,m3,article,joint-counts,"abs(V_b[""r"", ""s""] + 0.004) < 1e-12"
+m3-05-1.3,m3,article,joint-counts,"all(V_b[""t"", c(""r"", ""s"")] == 0)"
+m3-05-1.4,m3,article,joint-counts,"abs(V_b[""t"", ""t""] - wilson^2) < 1e-12"
+m3-05-1.5,m3,article,joint-counts,max(abs(diag(V_b) - sample_b$se_raw^2)) < 1e-12
+m3-new-11,m3,article,joint-counts,
+m3-06-1.1,m3,article,joint-counts-corrected,"abs(V_bc[""r"", ""s""] - V_b[""r"", ""s""] * 10/9/2) < 1e-12"
+m3-06-1.2,m3,article,joint-counts-corrected,"abs(V_bc[""t"", ""t""] - wilson^2 * 10/19) < 1e-12"
+m3-06-1.3,m3,article,joint-counts-corrected,max(abs(diag(V_bc) - corrected_b$se_raw^2)) < 1e-12
+m3-new-12,m3,article,joint-counts-corrected,
+m4-02-1.1,m4,article,language,nrow(per_site) == 50L
+m4-02-1.2,m4,article,language,all(abs(per_site$theta_raw - 1) < 1e-12)
+m4-02-2.1,m4,article,language,max(abs(rowSums(V1))) < 1e-12
+m4-02-2.2,m4,article,language,"identical(rownames(V1), c(""english"", ""other"", ""spanish""))"
+m4-02-2.3,m4,article,language,"identical(colnames(V1), est$V[[1L]]$indicator_order)"
+m4-02-3.1,m4,article,language,"est$V[[1L]]$vcov_method == ""multinomial"""
+m4-02-4.1,m4,article,language,"est$V[[1L]]$vcov_scale == ""raw"""
+m4-02-5.1,m4,article,language,"est$V[[1L]]$psd_repair == ""none"""
+m4-02-6.1,m4,article,language,est$V[[1L]]$matrix_rank == est$V[[1L]]$positive_support - 1L
+m4-02-7.1,m4,article,language,length(unique(est$V[[1L]]$variance_rule)) == 1L
+m4-02-8.1,m4,article,language,length(unique(est$V[[1L]]$variance_multiplier_applied)) == 1L
+m4-new-1,m4,article,language,
+m4-new-2,m4,article,language,
+m4-new-3,m4,article,language,
+m4-03-1.1,m4,article,empty-category,"identical(dimnames(V_observed), list(labels_c, labels_c))"
+m4-03-1.2,m4,article,empty-category,max(abs(V_observed - (diag(p) - tcrossprod(p))/10)) < 1e-12
+m4-03-1.3,m4,article,empty-category,"all(V_observed[""t"", ] == 0)"
+m4-03-1.4,m4,article,empty-category,"all(V_observed[, ""t""] == 0)"
+m4-03-1.5,m4,article,empty-category,abs(observed$se_raw[zero_category] - wilson) < 1e-12
+m4-new-4,m4,article,empty-category,
+m4-new-5,m4,article,empty-category,
+m4-03-2.1,m4,article,census,all(V_census == 0)
+m4-03-2.2,m4,article,census,all(census$se_raw == 0)
+m4-03-2.3,m4,article,census,all(census$se == 0)
+m4-03-2.4,m4,article,census,census$V[[1L]]$matrix_rank == 1L
+m4-new-6,m4,article,census,
+m4-new-7,m4,article,census,
+m4-04-1.1,m4,article,half-sampled,max(abs(V_c - V_observed * 10/9/2)) < 1e-12
+m4-04-1.2,m4,article,half-sampled,max(abs(vc$variance_multiplier_applied - 0.5)) < 1e-12
+m4-04-1.3,m4,article,half-sampled,abs(finite_c$variance_multiplier_applied[zero_category] - 10/19) < 1e-12
+m4-04-1.4,m4,article,half-sampled,abs(finite_c$se_raw[zero_category] - wilson * sqrt(10/19)) < 1e-12
+m4-new-8,m4,article,half-sampled,
+m4-new-9,m4,article,half-sampled,
+m5-02-1.1,m5,article,one-proportion,"all(vapply(numeric_fields, function(field) { isTRUE(all.equal(est_a[[field]], est_d0[[field]], tolerance = 1e-10)) }, logical(1)))"
+m5-02-2.1,m5,article,one-proportion,"!identical(est_a$input_mode, est_d0$input_mode)"
+m5-new-1,m5,article,one-proportion,
+m5-02-3.1,m5,article,two-proportions,max(abs(off_diag)) < 1e-12
+m5-02-4.1,m5,article,two-proportions,"est_d1$V[[1L]]$vcov_method == ""working_independence"""
+m5-02-5.1,m5,article,two-proportions,"attr(est_d1, ""sampling_relation"") == ""same_units"""
+m5-02-6.1,m5,article,two-proportions,"attr(est_d1, ""denominator_pattern"") == ""common"""
+m5-02-7.1,m5,article,two-proportions,"attr(est_d1, ""d1_regime"") == ""D1a"""
+m5-02-8.1,m5,article,two-proportions,"all.equal(unname(diag(V1)), unname(grp$se^2), tolerance = 1e-12)"
+m5-new-2,m5,article,two-proportions,
+m5-new-3,m5,article,three-answers,
+m5-new-4,m5,article,three-answers,
+m5-new-5,m5,article,three-answers,
+m5-new-6,m5,article,three-answers,
+m6-02-1.1,m6,article,arcsine-fit,all(is.finite(est_s$se_smoothed))
+m6-02-2.1,m6,article,arcsine-fit,all(est_s$se_smoothed >= 0)
+m6-02-3.1,m6,article,arcsine-fit,"identical(deparse(fit_formula), ""log_var ~ log_n"")"
+m6-02-5.1,m6,article,arcsine-fit,"all.equal(est_s$se, est$se, tolerance = 1e-12)"
+m6-02-6.1,m6,article,arcsine-fit,"identical(est_s$var_method, est$var_method)"
+m6-02-7.1,m6,article,arcsine-fit,"""var_method_smoothed"" %in% names(est_s)"
+m6-new-1,m6,article,arcsine-fit,
+m6-new-2,m6,article,arcsine-fit,
+m6-02-4.1,m6,article,raw-fit,"identical(deparse(raw_formula), ""log_var ~ log_n + offset(p_offset)"")"
+m6-new-3,m6,article,raw-fit,
+m6-new-4,m6,article,raw-fit,
+m6-new-5,m6,article,raw-fit,
+m6-new-6,m6,article,raw-fit,
+m6-new-7,m6,article,raw-fit,
+m6-new-8,m6,article,raw-fit,
+m6-new-9,m6,article,raw-fit,
+m6-new-10,m6,article,raw-fit,
+m6-new-13,m6,article,raw-fit,
+m6-02-8.1,m6,article,finite-population,"identical(est_fpc_s$se, est_fpc$se)"
+m6-02-9.1,m6,article,finite-population,"identical(est_fpc_s$se_raw, est_fpc$se_raw)"
+m6-02-10.1,m6,article,finite-population,"all(vapply(fpc_fields, function(field) { identical(est_fpc_s[[field]], est_fpc[[field]]) }, logical(1)))"
+m6-new-11,m6,article,finite-population,
+m6-new-12,m6,article,finite-population,
+m7-new-1,m7,article,overlap,
+m7-new-2,m7,article,overlap,
+m7-new-3,m7,article,overlap,
+m7-new-4,m7,article,overlap,
+m7-new-5,m7,article,overlap,
+m7-new-6,m7,article,three-halves,
+m7-new-7,m7,article,three-halves,
+m7-new-8,m7,article,three-halves,
+m7-new-9,m7,article,three-halves,
+m7-new-10,m7,article,three-halves,
+m7-02-1.1,m7,article,two-indicators,"all.equal(row1$pairwise_covariance_lower, (row1$joint_probability_lower - row1$p_1 * row1$p_2)/row1$n_common)"
+m7-02-2.1,m7,article,two-indicators,"all.equal(row1$pairwise_covariance_upper, (row1$joint_probability_upper - row1$p_1 * row1$p_2)/row1$n_common)"
+m7-02-3.1,m7,article,two-indicators,min(eig_negative) >= -tol_negative
+m7-02-4.1,m7,article,two-indicators,min(eig_positive) >= -tol_positive
+m7-02-5.1,m7,article,two-indicators,nrow(V_negative) == 2L
+m7-02-6.1,m7,article,two-indicators,"all.equal(V_negative, as.matrix(env$unprojected_negative_dependence_corner[[1L]]))"
+m7-02-7.1,m7,article,two-indicators,"all.equal(V_positive, as.matrix(env$unprojected_positive_dependence_corner[[1L]]))"
+m7-02-8.1,m7,article,two-indicators,"all.equal(diag(V_negative), diag(V_indep), tolerance = 1e-08)"
+m7-02-9.1,m7,article,two-indicators,"all.equal(diag(V_positive), diag(V_indep), tolerance = 1e-08)"
+m7-new-11,m7,article,two-indicators,
+m7-new-12,m7,article,two-indicators,
+m7-new-13,m7,article,two-indicators,
+m7-new-14,m7,article,two-indicators,
+m7-new-15,m7,article,two-indicators,
+m7-03-1.1,m7,article,three-indicators,all(three$K == 3L)
+m7-new-16,m7,article,three-indicators,
+m7-new-17,m7,article,three-indicators,
+m7-new-18,m7,article,three-indicators,
+m7-new-19,m7,article,three-indicators,
+m7-new-20,m7,article,adjusted-matrix,
+m7-new-21,m7,article,adjusted-matrix,
+m7-new-22,m7,article,adjusted-matrix,
+m7-new-23,m7,article,adjusted-matrix,
+m7-new-24,m7,article,adjusted-matrix,
+m7-new-25,m7,article,adjusted-matrix,
+m7-03-1.2,m7,article,select-pair,nrow(pairs) == 50L
+m7-03-1.3,m7,article,select-pair,"all(pairs$indicator_1 == ""snap"")"
+m7-03-1.4,m7,article,select-pair,"all(pairs$indicator_2 == ""frpm"")"
+m7-03-1.5,m7,article,select-pair,"identical(rownames(two$V_independence[[1L]]), labels)"
+m7-03-1.6,m7,article,select-pair,"identical(colnames(two$V_independence[[1L]]), labels)"
+m7-03-1.7,m7,article,select-pair,"identical(pairs$site_key, raw_intervals$site_key)"
+m7-03-1.8,m7,article,select-pair,"identical(pairs$n_common, raw_intervals$n_common)"
+m7-03-1.9,m7,article,select-pair,max(abs(pairs$pairwise_covariance_lower - raw_intervals$pairwise_covariance_lower)) < 1e-12
+m7-03-1.10,m7,article,select-pair,max(abs(pairs$pairwise_covariance_upper - raw_intervals$pairwise_covariance_upper)) < 1e-12
+m8-new-1,m8,article,s001,
+m8-new-2,m8,article,s001,
+m8-new-3,m8,article,s001,
+m8-new-4,m8,article,s001,
+m8-02-1.1,m8,article,s001,nrow(scalar) == nrow(est)
+m8-03-1.1,m8,article,fpc-fields,all(fpc_fields %in% names(est_fpc))
+m8-03-2.1,m8,article,fpc-fields,!anyNA(est_fpc[fpc_fields])
+m8-03-3.1,m8,article,fpc-fields,"identical(est_fpc$n_eff, 8)"
+m8-new-5,m8,article,fpc-fields,
+m8-new-6,m8,article,fpc-fields,
+m8-new-7,m8,article,fpc-fields,
+m8-07-1.4,m8,article,fpc-fields,"identical(est_fpc[, ""n"", drop = TRUE], est_fpc$n)"
+m8-07-1.6,m8,article,fpc-fields,"ncol(est_fpc[""n""]) == 1L"
+m8-02-2.1,m8,article,weights,diag_s$scalar_uncertainty_finite
+m8-02-3.1,m8,article,weights,diag_s$scalar_se_positive
+m8-02-4.1,m8,article,weights,diag_s$indicator_scale_consistent
+m8-02-5.1,m8,article,weights,sum(table(scalar$iv_eligible)) == nrow(est)
+m8-new-8,m8,article,weights,
+m8-04-2.1,m8,article,matrix-and-table,"all(vapply(block$V, identical, logical(1), V_object))"
+m8-04-3.1,m8,article,matrix-and-table,"identical(V_object$site_id, first_key$site_id)"
+m8-04-4.1,m8,article,matrix-and-table,"identical(V_object$year, first_key$year)"
+m8-04-5.1,m8,article,matrix-and-table,!anyDuplicated(block$indicator)
+m8-04-6.1,m8,article,matrix-and-table,"setequal(block$indicator, V_object$indicator_order)"
+m8-04-7.1,m8,article,matrix-and-table,!anyNA(coordinate)
+m8-04-7.2,m8,article,matrix-and-table,length(coordinate) == nrow(block)
+m8-04-8.1,m8,article,matrix-and-table,"identical(aligned$indicator, V_object$indicator_order)"
+m8-04-9.1,m8,article,matrix-and-table,nrow(V) == ncol(V)
+m8-04-10.1,m8,article,matrix-and-table,all(block$K == nrow(V))
+m8-04-11.1,m8,article,matrix-and-table,nrow(V) == 1L
+m8-04-12.1,m8,article,matrix-and-table,"isTRUE(all.equal(V, t(V), tolerance = 1e-12))"
+m8-04-13.1,m8,article,matrix-and-table,"identical(rownames(V), V_object$indicator_order)"
+m8-04-14.1,m8,article,matrix-and-table,"identical(colnames(V), V_object$indicator_order)"
+m8-05-2.1,m8,article,matrix-and-table,"identical(V_object$vcov_scale, ""raw"")"
+m8-05-3.1,m8,article,matrix-and-table,"identical(V_object$diag_contract, ""row_se_raw_squared"")"
+m8-05-4.1,m8,article,matrix-and-table,max(abs(diag(V) - aligned$se_raw^2)) < 1e-12
+m8-07-1.5,m8,article,matrix-and-table,"identical(est_b[, ""V"", drop = TRUE], est_b$V)"
+m8-04-1.1,m8,article,check-matrices,diag_b$v_present
+m8-04-1.2,m8,article,check-matrices,diag_b$v_valid
+m8-04-1.3,m8,article,check-matrices,"all(status_b == ""identified"")"
+m8-04-1.4,m8,article,check-matrices,!any(diag_b_row$flag_suppressed)
+m8-04-1.5,m8,article,check-matrices,"!any(diag_b_row$suppression_sensitivity_role != ""none"")"
+m8-04-1.6,m8,article,check-matrices,"!identical(diag_b$smoothing_provenance_valid, FALSE)"
+m8-04-1.7,m8,article,check-matrices,"identical(diag_b$v_stale, FALSE)"
+m8-04-1.8,m8,article,check-matrices,"!any(diag_b_row$diag_severity == ""error"")"
+m8-04-1.9,m8,article,check-matrices,all(diag_b_vcov$v_valid)
+m8-04-1.10,m8,article,check-matrices,all(diag_b_vcov$psd_ok)
+m8-04-1.11,m8,article,check-matrices,all(diag_b_vcov$repeated_v_equal)
+m8-04-1.12,m8,article,check-matrices,!any(diag_b_vcov$row_sum_zero_ok %in% FALSE)
+m8-04-1.13,m8,article,check-matrices,"!any(diag_b_vcov$diag_severity == ""error"")"
+m8-05-1.1,m8,article,check-matrices,!diag_b$estimate_vcov_scale_compatible
+m8-new-9,m8,article,check-matrices,
+m8-05-5.1,m8,article,raw-contrast,"identical(analysis_scale, ""raw"")"
+m8-05-5.2,m8,article,raw-contrast,!anyNA(weight)
+m8-05-6.1,m8,article,raw-contrast,is.finite(contrast_estimate)
+m8-05-6.2,m8,article,raw-contrast,is.finite(contrast_variance)
+m8-05-6.3,m8,article,raw-contrast,contrast_variance >= -1e-14
+m8-new-10,m8,article,raw-contrast,
+m8-new-11,m8,article,raw-contrast,
+m8-06-1.1,m8,article,frechet-stress,"identical(envelope$projected_scenario_role, ""stress_scenario_not_bound"")"
+m8-06-1.2,m8,article,frechet-stress,"identical(envelope$covariance_scale, ""raw"")"
+m8-06-1.3,m8,article,frechet-stress,"all(envelope$raw_pairwise_intervals$interval_scope == ""formal_raw_pairwise_interval"")"
+m8-06-2.1,m8,article,frechet-stress,nrow(scenario_diag) == 1L
+m8-06-2.2,m8,article,frechet-stress,scenario_diag$diagonal_preserved
+m8-06-2.3,m8,article,frechet-stress,scenario_diag$symmetry_preserved
+m8-06-2.4,m8,article,frechet-stress,scenario_diag$psd_preserved
+m8-06-2.5,m8,article,frechet-stress,if (scenario_diag$projection_attempted) { isTRUE(scenario_diag$converged) } else { is.na(scenario_diag$converged) }
+m8-new-12,m8,article,frechet-stress,
+m8-new-13,m8,article,frechet-stress,
+m8-new-14,m8,article,frechet-stress,
+m8-06-3.1,m8,article,stress-contrast,length(position) == 1L
+m8-06-3.2,m8,article,stress-contrast,!is.na(position)
+m8-06-4.1,m8,article,stress-contrast,is.matrix(stress_matrix)
+m8-06-4.2,m8,article,stress-contrast,"!inherits(stress_matrix, ""sm_vcov"")"
+m8-06-4.3,m8,article,stress-contrast,"identical(colnames(stress_matrix), rownames(stress_matrix))"
+m8-06-4.4,m8,article,stress-contrast,"setequal(rownames(stress_matrix), names(stress_contrast))"
+m8-06-4.5,m8,article,stress-contrast,!anyNA(stress_weight)
+m8-new-15,m8,article,stress-contrast,
+m8-new-16,m8,article,save,
+m8-07-1.1,m8,article,disclosure,"inherits(scalars_b, ""sitemix_estimates"")"
+m8-07-1.2,m8,article,disclosure,"is.null(attr(report_b, ""student_counts""))"
+m8-07-1.3,m8,article,disclosure,"!inherits(report_b, ""sitemix_estimates"")"
+m8-new-17,m8,article,disclosure,
+m8-new-18,m8,article,disclosure,
+m8-new-19,m8,article,disclosure,
+sm_estimate_from_aggregates-01-1.1,sm_estimate_from_aggregates,test,test-help-examples.R::published totals give the same rates in wide and long form,"identical(est$theta_raw, meals$theta_raw)"
+sm_estimate_from_aggregates-01-2.1,sm_estimate_from_aggregates,test,test-help-examples.R::an asterisk marks the one suppressed count,sum(rates$flag_suppressed) == 1L

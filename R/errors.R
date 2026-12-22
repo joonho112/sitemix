@@ -6,6 +6,7 @@
   "sitemix_error_input_columns",
   "sitemix_error_input_type",
   "sitemix_error_input_missing",
+  "sitemix_error_input_empty",
   "sitemix_error_input_indicator_count",
   "sitemix_error_frechet_envelope_missing"
 )
@@ -61,11 +62,16 @@
   "sitemix_error_smoothing_v_stale",
   "sitemix_error_smoother_gam_unavailable",
   "sitemix_error_anscombe_requires_arcsine",
-  "sitemix_error_anscombe_incompatible_correction"
+  "sitemix_error_anscombe_incompatible_correction",
+  "sitemix_error_invalid_plot_selection",
+  "sitemix_error_invalid_plot_option",
+  "sitemix_error_plot_data_unavailable",
+  "sitemix_error_plot_ggplot2_unavailable"
 )
 
 .sm_estimate_error_classes <- c(
   "sitemix_error_estimate",
+  "sitemix_error_design_lost",
   "sitemix_error_estimate_zero_n",
   "sitemix_error_estimate_var_method",
   "sitemix_error_estimate_vcov_invariant"
@@ -92,6 +98,7 @@
 .sm_warning_classes_known <- c(
   "sitemix_warning",
   "sitemix_warning_dropped_rows",
+  "sitemix_warning_indicator_override",
   "sitemix_warning_working_independence_default",
   "sitemix_warning_frechet_d1b_heuristic",
   "sitemix_warning_frechet_non_diagonal_v",

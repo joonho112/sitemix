@@ -482,3 +482,183 @@ test_that("D1 mixed census coordinates remain singular with exact design metadat
   expect_identical(V$variance_rule, rep("design_corrected", 2L))
   expect_true(validate.sitemix_estimates(out))
 })
+
+fpc_lifecycle_d1 <- function(vjt = FALSE, fpc = NULL) {
+  d <- data.frame(site_id = "S", year = 2024L, indicator = c("x", "y"), c_jt = c(2L, 6L), n_jt = 10L)
+  fpc_vcov_quiet_d1(sm_estimate_from_aggregates(
+    d, "multivariate", sampling_relation = "same_units", vjt = vjt, fpc = fpc, vst = "none"
+  ))
+}
+
+expect_fpc_design_error <- function(expr, reason = "design", leaf = "sitemix_error_design_lost", info = NULL) {
+  err <- rlang::catch_cnd(expr, classes = "error")
+  testthat::expect_identical(class(err)[[1L]], leaf, info = info)
+  if (!inherits(err, leaf)) return(invisible(NULL))
+  testthat::expect_s3_class(err, "sitemix_error")
+  testthat::expect_match(strsplit(err$message, "\n", fixed = TRUE)[[1L]][[1L]], reason, ignore.case = TRUE, info = info)
+  testthat::expect_true(is.character(err$fix) && length(err$fix) == 1L && nzchar(err$fix))
+}
+
+fpc_as_legacy <- function(x) {
+  attr(x, "sm_design") <- NULL
+  attr(x, "sm_design_version") <- NULL
+  x
+}
+
+fpc_rds_copy <- function(x) {
+  path <- tempfile(fileext = ".rds")
+  on.exit(unlink(path), add = TRUE)
+  saveRDS(x, path)
+  readRDS(path)
+}
+
+test_that("FPC assignments cannot strip, inject or falsify a sampling design", {
+  fields <- c(
+    "population_size", "sampling_fraction", "fpc_variance_multiplier", "fpc_se_multiplier",
+    "variance_multiplier_applied", "se_multiplier_applied", "sampling_design", "variance_rule"
+  )
+  for (vjt in c(FALSE, TRUE)) {
+    original <- fpc_lifecycle_d1(vjt, 20L)
+    iid <- fpc_lifecycle_d1(vjt)
+    original$audit_note <- "control"
+    expect_true(validate.sitemix_estimates(original))
+    expect_fpc_design_error({
+      z <- original
+      z$population_size <- NULL
+      sm_diagnose(z, verbose = FALSE)
+    }, "FPC")
+    expect_fpc_design_error({
+      z <- original
+      for (field in fields) z[[field]] <- NULL
+      sm_frechet_envelope(z, population_regime = "d1a")
+    }, "FPC")
+    expect_fpc_design_error({
+      z <- original
+      z[, fields] <- NULL
+      sm_smooth_variance(z)
+    }, "FPC")
+    expect_fpc_design_error({
+      z <- iid
+      for (field in fields) z[[field]] <- original[[field]]
+      sm_diagnose(z, verbose = FALSE)
+    }, "FPC")
+
+    for (field in fields) {
+      expect_fpc_design_error({
+        z <- original
+        old <- original[[field]]
+        z[[field]] <- if (is.numeric(old)) old + 1 else paste0(old, "_forged")
+        sm_diagnose(z, verbose = FALSE)
+      }, "FPC", info = field)
+    }
+  }
+})
+
+test_that("ordinary RDS copies retain the design and formal eligibility", {
+  for (vjt in c(FALSE, TRUE)) {
+    for (pop in list(NULL, 10L, 20L)) {
+      estimate <- fpc_lifecycle_d1(vjt, pop)
+      loaded <- fpc_rds_copy(estimate)
+      expect_identical(loaded, estimate)
+      expect_true(validate.sitemix_estimates(loaded))
+      expect_identical(attr(loaded, "sm_design_version", exact = TRUE), 1L)
+      if (is.null(pop)) {
+        limits <- sm_frechet_envelope(loaded, population_regime = "d1a")$raw_pairwise_intervals
+        expect_equal(limits$pairwise_covariance_lower, -0.012, tolerance = 1e-12)
+        expect_equal(limits$pairwise_covariance_upper, 0.008, tolerance = 1e-12)
+      } else {
+        expect_fpc_design_error(
+          sm_frechet_envelope(loaded, population_regime = "d1a"),
+          "FPC", "sitemix_error_invalid_population_regime"
+        )
+      }
+    }
+  }
+})
+
+test_that("a damaged design record is not treated as a legible historical file", {
+  x <- fpc_lifecycle_d1(fpc = 20L)
+  for (field in c("sm_design_version", "sm_design")) {
+    damaged <- x
+    attr(damaged, field) <- NULL
+    expect_fpc_design_error(sm_diagnose(damaged, verbose = FALSE))
+    expect_fpc_design_error(sm_smooth_variance(damaged))
+    expect_fpc_design_error(sm_frechet_envelope(damaged, population_regime = "d1a"))
+    expect_fpc_design_error(damaged["n"])
+    expect_identical(as.data.frame(damaged)$n, x$n)
+  }
+
+  for (field in c("population_state", "boundary")) {
+    forged <- x
+    history <- attr(forged, "sm_design", exact = TRUE)
+    history$rows[[field]] <- if (field == "boundary") "wilson_floor" else "census"
+    attr(forged, "sm_design") <- history
+    expect_fpc_design_error(sm_diagnose(forged, verbose = FALSE), info = field)
+  }
+})
+
+test_that("unverified estimates can be diagnosed but not reused for inference", {
+  for (vjt in c(FALSE, TRUE)) {
+    old <- fpc_as_legacy(fpc_lifecycle_d1(vjt))
+    diag <- sm_diagnose(old, verbose = FALSE)
+    expect_identical(attr(diag, "design_status", exact = TRUE), "unverified")
+    report <- old[, 1:18]
+    expect_false(inherits(report, "sitemix_estimates"))
+    expect_identical(report$theta_raw, old$theta_raw)
+    expect_fpc_design_error(sm_smooth_variance(old))
+    for (regime in c("d1a", "d1b")) {
+      expect_fpc_design_error(sm_frechet_envelope(old, population_regime = regime))
+    }
+
+    finite <- fpc_as_legacy(fpc_lifecycle_d1(vjt, 20L))
+    expect_fpc_design_error(
+      sm_frechet_envelope(finite, population_regime = "d1a"),
+      "FPC", "sitemix_error_invalid_population_regime"
+    )
+    expect_fpc_design_error(sm_frechet_envelope(finite, population_regime = "d1b"))
+    expect_fpc_design_error(sm_smooth_variance(finite))
+    for (field in c("family", "aggregate_case", "sampling_relation", "d1_regime", "d1_regime_by_group")) {
+      damaged <- finite
+      attr(damaged, field) <- NULL
+      expect_fpc_design_error(sm_frechet_envelope(damaged, population_regime = "d1a"), info = field)
+    }
+    a <- sm_estimate_from_counts(
+      data.frame(site_id = "A", year = 2024L, n_jt = 10L, c_jt_x = 3L),
+      "binomial", indicator = "x", vjt = vjt, fpc = 20L
+    )
+    expect_fpc_design_error(sm_frechet_envelope(fpc_as_legacy(a), population_regime = "d1a"))
+  }
+})
+
+test_that("raw and reported uncertainty cannot be replaced without a fitted smoother", {
+  d <- data.frame(
+    site_id = "S", year = 2024L, indicator = c("x", "y"),
+    c_jt = c(2L, 6L), n_jt = 10L
+  )
+  for (n_pop in list(NULL, 10L, 20L)) {
+    for (scale in c("none", "arcsine", "logit")) {
+      x <- fpc_vcov_quiet_d1(sm_estimate_from_aggregates(
+        d, family = "multivariate", sampling_relation = "different_units",
+        vst = scale, fpc = n_pop, vjt = FALSE
+      ))
+      expect_true(validate.sitemix_estimates(x))
+      if (identical(n_pop, 10L)) expect_equal(x$se_raw, c(0, 0))
+      bad <- x
+      bad$se_raw_pre_smoothing <- x$se_raw
+      bad$se_raw <- c(999, 999)
+      if (scale == "none") bad$se <- bad$se_raw
+      err <- tryCatch(sm_diagnose(bad, verbose = FALSE), error = identity)
+      expect_s3_class(err, "sitemix_error_design_lost")
+      expect_identical(err$actual, "se_raw")
+      expect_match(err$fix, "Re-estimate", fixed = TRUE)
+      expect_error(
+        sm_frechet_envelope(bad, population_regime = "d1b"),
+        class = "sitemix_error_design_lost"
+      )
+      expect_error(sm_smooth_variance(bad), class = "sitemix_error_design_lost")
+      if (requireNamespace("dplyr", quietly = TRUE)) {
+        expect_error(dplyr::mutate(x, se_raw = 999, se = 999), class = "sitemix_error_design_lost")
+      }
+    }
+  }
+})

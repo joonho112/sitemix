@@ -1,182 +1,172 @@
 # Subgroup aggregate pivot helpers -----------------------------------------
 
-#' Prepare published counts for subgroup proportions or compositions
+#' Arrange published counts for subgroup rates or shares of a site total
 #'
 #' @encoding UTF-8
 #'
 #' @description
-#' `sm_pivot_subgroups_to_sites()` reshapes published subgroup counts
-#' for estimation. By default, each site-subgroup pair receives a
-#' combined \code{site_id}, keeping its own numerator and denominator.
-#' Pass this table to [sm_estimate_from_aggregates()] to estimate a rate
-#' within each subgroup. The documentation calls this \strong{Framing X}.
+#' To estimate a rate within each subgroup, give each site-subgroup
+#' pair its own \code{site_id}. By default, this function keeps the year
+#' and both subgroup counts (Framing X). To keep the original site ID
+#' and label each subgroup as an indicator, use
+#' [sm_pivot_subgroups_to_indicators()].
 #'
-#' A composition \code{partition_target} instead prepares category counts
-#' with a common denominator for [sm_estimate_from_counts()] with
-#' \code{family = "multinomial"} (Scenario C). These counts describe
-#' each subgroup's share of a site total, rather than its within-subgroup
-#' rate. The function reshapes counts; it does not estimate proportions or
-#' standard errors.
+#' To estimate each subgroup's share of a common total, choose one of
+#' the two composition options below. The function prepares counts for
+#' estimation. It does not calculate rates or standard errors.
 #'
 #' @details
-#' \strong{Proportions and compositions.} Choose \code{partition_target}
-#' according to the quantity you want to estimate:
+#' \strong{Which denominator?} In the simulated example, S001 reports 8 cases
+#' among 12 students in \code{frpm_yes} and 3 among 7 in \code{frpm_no}.
+#' With the default \code{partition_target = "none"}, the two rates
+#' of interest are 8/12 and 3/7. Use [sm_estimate_from_aggregates()] with
+#' \code{family = "binomial"} and \code{framing = "subgroup_as_site"}
+#' for these rates (D0).
+#'
+#' The first group becomes \code{S001_frpm_yes} in 2024. If the publisher
+#' marks that row with \code{"*"}, naming the flag column and setting
+#' \code{suppression_flag_value = "*"} keeps the row and sets
+#' \code{suppression_flag = TRUE}.
+#'
+#' Suppose the two groups divide the students into mutually exclusive
+#' categories and the school also reports an \code{ALL} row with 11 cases
+#' among 19 students. The first group's share depends on whom we count.
 #' \describe{
-#'   \item{\code{"none"} (default)}{Retains each subgroup's numerator
-#'     and denominator for a conditional rate: cases within that subgroup
-#'     divided by its own denominator. The combined \code{site_id}
-#'     joins the source site and subgroup label with \code{separator}.
-#'     This is binomial aggregate input (D0).}
-#'   \item{\code{"denominator_composition"}}{Uses subgroup denominator
-#'     counts as category counts. The common denominator is their sum,
-#'     checked against the \code{ALL} denominator. The resulting
-#'     proportions describe each subgroup's share of the site's
-#'     denominator total.}
-#'   \item{\code{"case_composition"}}{Uses subgroup numerator counts
-#'     as category counts. The common denominator is their sum, checked
-#'     against the \code{ALL} numerator. The resulting proportions
-#'     describe how the site's cases are distributed across subgroups.}
+#'   \item{\code{"denominator_composition"}}{Of the 19 students, 12 are
+#'     in the first group. Use the subgroup denominators as category counts
+#'     and check their sum against the \code{ALL} denominator. Suppressed
+#'     numerators are allowed. The function checks the type of the flag
+#'     column but does not decode the markers for this option.}
+#'   \item{\code{"case_composition"}}{Of the 11 cases, 8 are in the first
+#'     group. Use the subgroup numerators as category counts and check their
+#'     sum against the \code{ALL} numerator. All numerators, including the
+#'     total, must be observed and free of suppression flags.}
 #' }
-#' For a composition, the subgroups must represent mutually exclusive
-#' categories covering the population or cases being counted. Both targets
-#' require at least two categories, the same complete category set in every
-#' site-year, and exactly one total row. A missing category row is an error;
-#' supply an explicit zero for a category with no observations. Category
-#' counts must sum to the relevant total within \code{partition_tolerance},
-#' and that total must be positive. These count checks do not establish
-#' whether the source categories overlap.
+#' For either composition, every site-year needs exactly one total row
+#' and the same set of at least two categories. Include a row with zero
+#' for each empty category. The selected counts must be observed and
+#' nonnegative. Their sum and the reported total must both be positive
+#' and agree within \code{partition_tolerance}. Check that the groups
+#' cover everyone counted exactly once. Agreement of the totals alone
+#' cannot rule out overlap.
 #'
-#' Denominator composition requires observed denominators for every category
-#' and the total, but permits suppressed numerators. For case composition,
-#' every category and the total must have an observed numerator that is not
-#' suppressed.
+#' \strong{Site and subgroup labels.} The function treats \code{"ALL"},
+#' \code{"ALL STUDENT"}, \code{"ALL STUDENTS"}, \code{"TOTAL"} and
+#' \code{"OVERALL"} as \code{"ALL"}. It accepts differences in case,
+#' surrounding spaces and punctuation between words, as well as
+#' \code{"ALLSTUDENT"}, \code{"ALLSTUDENTS"} and \code{"OVER ALL"}.
+#' Two total rows for one site-year give an error.
 #'
-#' To keep subgroups as marginal indicators of the original site instead
-#' of assigning combined site identifiers, use
-#' [sm_pivot_subgroups_to_indicators()] (Framing Y). That alternative
-#' retains each subgroup's own numerator and denominator.
+#' Choose a separator that distinguishes the pairs across all years.
+#' For example, site \code{A_B} with subgroup \code{C} and site \code{A}
+#' with subgroup \code{B_C} would both yield \code{A_B_C}. The function
+#' stops in this case. Try \code{separator = "|"} and supply all years
+#' together so that the function can check the combined IDs.
 #'
-#' \strong{Total labels.} The function recognizes the publisher labels
-#' \code{"ALL"}, \code{"ALL STUDENT"}, \code{"ALL STUDENTS"},
-#' \code{"TOTAL"}, and \code{"OVERALL"} as \code{"ALL"}.
-#' Matching ignores case, surrounding whitespace, and punctuation between
-#' words. Two recognized total labels in the same site-year become
-#' duplicate \code{"ALL"} rows and raise an error. With the default
-#' target, the combined \code{site_id} uses \code{"ALL"}, while
-#' \code{source_subgroup} preserves the publisher's spelling.
+#' @param data A data frame or tibble with one row per site, year and
+#'   subgroup. If a file reports schools, districts and states together,
+#'   split it by reporting level before calling either subgroup function.
+#' @param site_col Name of the character or factor column of site IDs.
+#'   The default is \code{"site_id"}. Keep leading zeros in the IDs.
+#' @param year_col Name of the column of whole-number years. The
+#'   default is \code{"year"}. Each row needs a site ID and a year.
+#' @param subgroup_col Name of the required character or factor column
+#'   of subgroup labels. Labels cannot be empty or missing.
+#' @param numerator_col Name of the required column of case counts.
+#'   Use whole numbers or \code{NA} for missing counts.
+#' @param denominator_col Name of the required column of subgroup sizes.
+#'   Use whole numbers or \code{NA} for missing sizes.
+#' @param indicator One nonempty label for the rate in all subgroups.
+#'   The default is \code{"subgroup_rate"}.
+#' @param separator One nonempty string joining site and subgroup labels
+#'   for subgroup rates. The default is \code{"_"}.
+#' @param level_override Leave at \code{NULL}. Any other value stops the
+#'   call (\code{sitemix_error_invalid_level_override}).
+#' @param rtype_col Leave at \code{NULL}. Any other value stops the call
+#'   (\code{sitemix_error_invalid_level_override}). Split the file by
+#'   reporting level before calling this function.
+#' @param partition_target Use \code{"none"} (default) for rates within
+#'   groups, \code{"denominator_composition"} for shares of the population
+#'   or \code{"case_composition"} for shares of the cases.
+#' @param partition_tolerance Largest absolute difference allowed between
+#'   the sum of the category counts and the corresponding \code{ALL}
+#'   count. Supply one finite, nonnegative number. The default of
+#'   \code{0.5} requires equality for whole-number counts.
+#' @param suppression_col Name of a logical, character or factor column
+#'   marking suppressed counts. With \code{NULL} (default), the function
+#'   uses \code{suppression_flag} if present. If the column is absent or
+#'   the flag is missing, the row has no suppression flag.
+#' @param suppression_flag_value The value or values that mark suppression.
+#'   For a logical flag, leave this at \code{NULL} (default) or supply a
+#'   single logical \code{TRUE}. If \code{TRUE} means observed, reverse
+#'   the flag first. To read character or factor flags, supply one or more
+#'   exact markers without missing values, for example \code{"*"} or
+#'   \code{c("*", "")} if a blank also means suppressed.
 #'
-#' \strong{Reporting levels.} Split files that mix school, district, or
-#' state rows into separate tables for each reporting level before calling
-#' either subgroup helper. The functions do not separate these levels.
-#' Supplying \code{level_override} or \code{rtype_col} raises
-#' \code{sitemix_error_invalid_level_override}; both must remain \code{NULL}.
-#'
-#' @param data A data frame or tibble containing subgroup aggregate
-#'   rows, one row per \code{(site, year, subgroup)} triple.
-#' @param site_col A single column name containing source
-#'   site identifiers. Defaults to \code{"site_id"}.
-#' @param year_col A single column name containing
-#'   integer-like years. Defaults to \code{"year"}.
-#' @param subgroup_col A single column name containing
-#'   subgroup labels. Required.
-#' @param numerator_col A single column name containing
-#'   aggregate numerator counts. Required.
-#' @param denominator_col A single column name containing
-#'   aggregate denominator counts. Required.
-#' @param indicator A single string giving the indicator label to
-#'   place in the output \code{indicator} column. Defaults to
-#'   \code{"subgroup_rate"}.
-#' @param separator A single non-empty string used to join the source
-#'   site and subgroup labels. Defaults to \code{"_"}.
-#' @param level_override Must be \code{NULL} (default). Other values raise
-#'   \code{sitemix_error_invalid_level_override}.
-#' @param rtype_col Must be \code{NULL} (default). Other values raise
-#'   \code{sitemix_error_invalid_level_override}; split the source by
-#'   reporting level before using this function.
-#' @param partition_target A single string selecting the counts to
-#'   prepare: \code{"none"} (default; D0 conditional-rate
-#'   rows), \code{"denominator_composition"}, or
-#'   \code{"case_composition"} (both return Scenario C count input).
-#' @param partition_tolerance A single finite, non-negative number. Absolute
-#'   tolerance for composition partition checks against the
-#'   required \code{ALL} row. Defaults to \code{0.5}.
-#' @param suppression_col A single column name, or \code{NULL}
-#'   (default). Names the publisher suppression flag column. With
-#'   \code{NULL}, an existing \code{suppression_flag} column is used
-#'   if present. If neither source is available, source rows receive
-#'   \code{suppression_flag = FALSE}.
-#' @param suppression_flag_value Value or vector of values marking
-#'   publisher suppression in the flag column. Defaults to
-#'   \code{""}.
-#'
-#' @return With \code{partition_target = "none"}, a tibble with one
-#'   row per site-year-subgroup for [sm_estimate_from_aggregates()].
-#'   It contains:
+#' @return For subgroup rates, a tibble with one row per site, year and
+#'   subgroup. It retains rows with missing counts or suppression flags.
 #'   \describe{
-#'     \item{\code{site_id}}{Composite identifier constructed by
-#'       joining the source site and subgroup labels with
-#'       \code{separator}.}
-#'     \item{\code{year}}{The source year, stored as an integer.}
-#'     \item{\code{indicator}}{Character scalar (the \code{indicator}
-#'       argument).}
-#'     \item{\code{c_jt}, \code{n_jt}}{Numerator and denominator
-#'       copied from \code{numerator_col} and \code{denominator_col}.}
-#'     \item{\code{suppression_flag}}{Always-present logical. It is
-#'       \code{TRUE} for rows flagged by the publisher and otherwise
-#'       \code{FALSE}. Flags come from \code{suppression_col}, or from an
-#'       existing \code{suppression_flag} column when that argument is
-#'       \code{NULL}. If neither source flag column is available, all rows
-#'       receive \code{FALSE}.}
-#'     \item{\code{framing}}{Character scalar; the framing label
-#'       (\code{"subgroup_as_site"}).}
-#'     \item{\code{source_site_id}, \code{source_subgroup}}{The
-#'       original site and publisher subgroup labels, preserved for
-#'       reference. A recognized total label becomes \code{"ALL"} only in
-#'       the combined \code{site_id}; \code{source_subgroup} keeps its source
-#'       spelling.}
+#'     \item{\code{site_id}, \code{year}}{The combined ID and integer year.
+#'       A recognized total uses \code{"ALL"} in the ID.}
+#'     \item{\code{source_site_id}, \code{source_subgroup}}{The original
+#'       site ID and the publisher's spelling of the subgroup label.}
+#'     \item{\code{indicator}, \code{framing}}{The supplied rate label
+#'       and \code{"subgroup_as_site"}.}
+#'     \item{\code{c_jt}, \code{n_jt}}{The subgroup's case count and
+#'       denominator.}
+#'     \item{\code{suppression_flag}}{Logical. Only a publisher flag
+#'       sets this to \code{TRUE}. A missing count alone leaves it
+#'       \code{FALSE}.}
 #'   }
 #'
-#'   With a composition target, a tibble with one row per original
-#'   site-year, containing \code{site_id}, \code{year}, a common
-#'   \code{n_jt}, and one \verb{c_jt_<category>} column per non-total
-#'   subgroup. The common \code{n_jt} is the sum of these category counts;
-#'   the \code{ALL} row supplies the comparison total and is not a category.
-#'   The \code{partition_categories} and \code{indicator_order}
-#'   attributes record category order. Use this order as \code{indicators}
-#'   in [sm_estimate_from_counts()] with \code{family = "multinomial"}.
+#'   For a composition, a tibble with one row per original \code{site_id}
+#'   and \code{year}. Each \verb{c_jt_<category>} column holds a category
+#'   count. Their sum gives the common denominator \code{n_jt}. The
+#'   \code{ALL} row serves only to check the sum. The attributes
+#'   \code{partition_categories} and \code{indicator_order} give the
+#'   category order. Pass this order as \code{indicators} to
+#'   [sm_estimate_from_counts()] with \code{family = "multinomial"}
+#'   (Scenario C).
 #'
 #' @seealso
 #' \itemize{
-#'   \item \link[=sm_pivot_subgroups_to_indicators]{Framing Y helper}.
-#'   \item \link[=sm_estimate_from_aggregates]{Aggregate estimation} for the
-#'     default output.
-#'   \item \link[=sm_estimate_from_counts]{Estimation from counts} for composition
-#'     targets.
-#'   \item \link[=sm_suppression_report]{Suppression audit} before pivoting.
-#'   \item \code{vignette("a5-published-aggregates")} for the walkthrough.
+#'   \item [sm_pivot_subgroups_to_indicators()] for subgroup rates within
+#'     the original site (Framing Y).
+#'   \item [sm_estimate_from_aggregates()] for rates within groups and
+#'     [sm_estimate_from_counts()] for shares of a common total.
+#'   \item [sm_suppression_report()] to check flags in the source file.
+#'   \item \code{vignette("a5-published-aggregates", package = "sitemix")}
+#'     for an example with published counts.
 #' }
 #'
 #' @examples
-#' \dontshow{set.seed(1L)}
-#' # Synthetic publisher file with school-by-subgroup rows
-#' subgroups <- expand.grid(
-#'   site_id  = paste0("S", sprintf("%03d", 1:5)),
-#'   year     = 2024L,
-#'   subgroup = c("frpm_yes", "frpm_no"),
-#'   stringsAsFactors = FALSE
-#' )
-#' subgroups$c_jt <- c(8, 4, 7, 5, 9, 3, 10, 6, 5, 8)
-#' subgroups$n_jt <- c(12, 6, 11, 9, 13, 7, 15, 10, 8, 12)
+#' library(sitemix)
 #'
-#' pivoted <- sm_pivot_subgroups_to_sites(
+#' # How many students in each of two groups took up a benefit?
+#' subgroups <- data.frame(
+#'   site_id = c("S001", "S001", "S002", "S002"),
+#'   year = 2024L,
+#'   subgroup = c("ell", "non_ell", "ell", "non_ell"),
+#'   c_jt = c(8, 3, 4, 10),
+#'   n_jt = c(12, 7, 6, 15)
+#' )
+#'
+#' # Each school and group becomes a site of its own.
+#' as_sites <- sm_pivot_subgroups_to_sites(
 #'   subgroups,
-#'   subgroup_col    = "subgroup",
-#'   numerator_col   = "c_jt",
+#'   subgroup_col = "subgroup",
+#'   numerator_col = "c_jt",
 #'   denominator_col = "n_jt",
-#'   indicator       = "frpm_take_up"
+#'   indicator = "take_up"
 #' )
-#' head(pivoted)
+#' as_sites
 #'
+#' est <- sm_estimate_from_aggregates(
+#'   as_sites,
+#'   family = "binomial",
+#'   framing = "subgroup_as_site"
+#' )
+#' est[c("site_id", "n", "theta_raw", "se_raw")]
 #' @family reshape
 #' @export
 sm_pivot_subgroups_to_sites <- function(
@@ -193,7 +183,7 @@ sm_pivot_subgroups_to_sites <- function(
   partition_target = c("none", "denominator_composition", "case_composition"),
   partition_tolerance = 0.5,
   suppression_col = NULL,
-  suppression_flag_value = ""
+  suppression_flag_value = NULL
 ) {
   .sm_validate_data_frame(data)
   .sm_validate_pivot_column_arg(site_col, "site_col")
@@ -218,6 +208,7 @@ sm_pivot_subgroups_to_sites <- function(
     .sm_abort_argument(
       "Mixed-level pivot routing is not supported.",
       class = "sitemix_error_invalid_level_override",
+      call = NULL,
       expected = "`level_override = NULL` and `rtype_col = NULL`",
       actual = paste0("supplied: ", paste(supplied, collapse = ", ")),
       fix = "Split publisher rows into one homogeneous reporting level, then call the pivot helper separately."
@@ -232,6 +223,8 @@ sm_pivot_subgroups_to_sites <- function(
     required <- c(required, suppression_col)
   }
   .sm_require_columns(data, required)
+  .sm_validate_suppression_flag_value(suppression_flag_value)
+  .sm_require_input_rows(data)
 
   source_site_id <- .sm_aggregate_site_id(data[[site_col]])
   year <- .sm_aggregate_year(data[[year_col]])
@@ -239,10 +232,11 @@ sm_pivot_subgroups_to_sites <- function(
   canonical_subgroup <- .sm_normalize_pivot_subgroup_aliases(source_subgroup)
   c_jt <- .sm_aggregate_integerish(data[[numerator_col]], numerator_col, allow_na = TRUE)
   n_jt <- .sm_aggregate_integerish(data[[denominator_col]], denominator_col, allow_na = TRUE)
-  suppression_flag <- .sm_pivot_suppression_flag(
+  suppression_flag <- .sm_publisher_flag(
     data = data,
     suppression_col = suppression_col,
-    suppression_flag_value = suppression_flag_value
+    suppression_flag_value = suppression_flag_value,
+    decode = !identical(partition_target, "denominator_composition")
   )
 
   source <- tibble::tibble(
@@ -258,6 +252,7 @@ sm_pivot_subgroups_to_sites <- function(
   if (!identical(partition_target, "none")) {
     return(.sm_pivot_subgroups_to_composition_counts(
       source = source,
+      subgroup_order = .sm_pivot_subgroup_order(canonical_subgroup, data[[subgroup_col]]),
       partition_target = partition_target,
       partition_tolerance = partition_tolerance
     ))
@@ -274,13 +269,21 @@ sm_pivot_subgroups_to_sites <- function(
     source_site_id = source_site_id,
     source_subgroup = source_subgroup
   )
-  .sm_validate_pivot_site_duplicates(out)
-  out <- out[order(out$site_id, out$year, out$indicator), , drop = FALSE]
+  .sm_validate_pivot_site_duplicates(out, canonical_subgroup)
+  out <- out[.sm_order_group_keys(out[c("site_id", "year", "indicator")]), , drop = FALSE]
   attr(out, "framing") <- "subgroup_as_site"
   attr(out, "partition_target") <- partition_target
   attr(out, "site_id_separator") <- separator
   attr(out, "indicator") <- indicator
   out
+}
+
+.sm_pivot_subgroup_order <- function(labels, subgroup) {
+  # Keep first appearance for character labels and used levels for factors.
+  if (is.factor(subgroup)) {
+    labels <- labels[order(as.integer(subgroup))]
+  }
+  unique(labels)
 }
 
 .sm_pivot_all_alias_keys <- c(
@@ -362,28 +365,37 @@ sm_pivot_subgroups_to_sites <- function(
   invisible(TRUE)
 }
 
-.sm_pivot_suppression_flag <- function(data, suppression_col, suppression_flag_value) {
-  if (is.null(suppression_col)) {
-    if ("suppression_flag" %in% names(data)) {
-      flag <- data$suppression_flag
-    } else {
-      return(rep(FALSE, nrow(data)))
-    }
-  } else {
-    flag <- data[[suppression_col]]
+.sm_validate_pivot_site_duplicates <- function(x, canonical_subgroup) {
+  # A site ID must identify the same source pair across all years. Compare
+  # the two fields directly so a delimiter inside either cannot hide a clash.
+  first <- match(x$site_id, x$site_id)
+  different <- x$source_site_id != x$source_site_id[first] | canonical_subgroup != canonical_subgroup[first]
+  i <- match(TRUE, different, nomatch = 0L)
+  if (i != 0L) {
+    j <- first[[i]]
+    .sm_abort_aggregate(
+      "Composite `site_id` collision between distinct site and subgroup pairs.",
+      class = "sitemix_error_invalid_aggregate_row",
+      expected = "one source site and normalized subgroup per composite ID across all years",
+      actual = x$site_id[[i]],
+      row_identity = list(
+        site_id = x$source_site_id[[i]],
+        subgroup = x$source_subgroup[[i]],
+        year = x$year[[i]],
+        row_index = i
+      ),
+      location = list(
+        first_site_id = x$source_site_id[[j]],
+        first_subgroup = x$source_subgroup[[j]],
+        first_year = x$year[[j]],
+        first_row_index = j
+      ),
+      fix = "Choose a different `separator` and pivot all years together."
+    )
   }
-  .sm_validate_suppression_flag_col(flag)
-  if (is.logical(flag)) {
-    return(!is.na(flag) & flag)
-  }
-  .sm_validate_suppression_flag_value(suppression_flag_value)
-  !is.na(flag) & as.character(flag) %in% as.character(suppression_flag_value)
-}
 
-.sm_validate_pivot_site_duplicates <- function(x) {
-  key <- paste(x$site_id, x$year, x$indicator, sep = "\r")
-  if (anyDuplicated(key)) {
-    i <- which(duplicated(key))[[1]]
+  i <- anyDuplicated(x[c("site_id", "year", "indicator")])
+  if (i != 0L) {
     .sm_abort_aggregate(
       "Subgroup-as-site pivot output must be unique by `(site_id, year, indicator)`.",
       class = "sitemix_error_invalid_aggregate_row",
@@ -403,6 +415,7 @@ sm_pivot_subgroups_to_sites <- function(
 
 .sm_pivot_subgroups_to_composition_counts <- function(
   source,
+  subgroup_order,
   partition_target,
   partition_tolerance
 ) {
@@ -410,8 +423,7 @@ sm_pivot_subgroups_to_sites <- function(
   value_col <- if (identical(partition_target, "denominator_composition")) "n_jt" else "c_jt"
   total_kind <- if (identical(partition_target, "denominator_composition")) "denominator" else "case"
 
-  category_source <- source[toupper(source$subgroup) != "ALL", , drop = FALSE]
-  categories <- unique(category_source$subgroup)
+  categories <- subgroup_order[subgroup_order != "ALL"]
   if (length(categories) < 2L) {
     .sm_abort_argument(
       "Composition partition targets require at least two non-ALL categories.",
@@ -458,7 +470,8 @@ sm_pivot_subgroups_to_sites <- function(
       value_col = value_col,
       total_kind = total_kind
     )
-    residual <- abs(sum(counts) - reference_total)
+    total <- sum(as.double(counts))
+    residual <- abs(total - reference_total)
     if (residual > partition_tolerance) {
       .sm_abort_argument(
         "Composition counts do not match the `ALL` total within `partition_tolerance`.",
@@ -467,7 +480,7 @@ sm_pivot_subgroups_to_sites <- function(
         actual = paste0(
           "site_id = ", group$site_id[[1]],
           ", year = ", group$year[[1]],
-          ", sum(categories) = ", sum(counts),
+          ", sum(categories) = ", total,
           ", ALL ", total_kind, " = ", reference_total,
           ", residual = ", residual
         ),
@@ -476,7 +489,17 @@ sm_pivot_subgroups_to_sites <- function(
       )
     }
 
-    n_total <- as.integer(sum(counts))
+    if (total > .Machine$integer.max) {
+      .sm_abort_argument(
+        "Composition count total exceeds the integer range for `n_jt`.",
+        class = "sitemix_error_invalid_partition_target",
+        expected = "at most 2147483647",
+        actual = total,
+        row_identity = list(site_id = group$site_id[[1]], year = group$year[[1]]),
+        fix = "Check the category counts and tolerance before constructing a partition."
+      )
+    }
+    n_total <- as.integer(total)
     if (n_total <= 0L) {
       .sm_abort_argument(
         "Composition count totals must be positive.",
@@ -501,7 +524,7 @@ sm_pivot_subgroups_to_sites <- function(
   }
 
   out <- tibble::as_tibble(do.call(rbind, rows))
-  out <- out[order(out$site_id, out$year), , drop = FALSE]
+  out <- out[.sm_order_group_keys(out[c("site_id", "year")]), , drop = FALSE]
   attr(out, "partition_target") <- partition_target
   attr(out, "partition_tolerance") <- partition_tolerance
   attr(out, "partition_categories") <- categories
@@ -551,9 +574,8 @@ sm_pivot_subgroups_to_sites <- function(
 }
 
 .sm_validate_pivot_source_duplicates <- function(source) {
-  key <- paste(source$site_id, source$year, source$subgroup, sep = "\r")
-  if (anyDuplicated(key)) {
-    i <- which(duplicated(key))[[1]]
+  i <- anyDuplicated(source[c("site_id", "year", "subgroup")])
+  if (i != 0L) {
     .sm_abort_aggregate(
       "Subgroup pivot input must be unique by `(site_id, year, subgroup)`.",
       class = "sitemix_error_invalid_aggregate_row",
@@ -629,6 +651,20 @@ sm_pivot_subgroups_to_sites <- function(
       )
     )
   }
+  if (any(counts < 0L)) {
+    first <- which(counts < 0L)[[1L]]
+    .sm_abort_argument(
+      paste0("Composition category `", total_kind, "` counts must be non-negative."),
+      class = "sitemix_error_invalid_partition_target",
+      expected = "non-negative category counts",
+      actual = counts[[first]],
+      row_identity = list(
+        site_id = source$site_id[[1L]], year = source$year[[1L]],
+        indicator = names(counts)[[first]]
+      ),
+      fix = "Check each category count before comparing the sum with the `ALL` total."
+    )
+  }
   invisible(TRUE)
 }
 
@@ -687,141 +723,126 @@ sm_pivot_subgroups_to_sites <- function(
   invisible(TRUE)
 }
 
-#' Prepare subgroup proportions as indicators within each site
+#' Arrange subgroup counts as separate indicators at the same site
 #'
 #' @encoding UTF-8
 #'
 #' @description
-#' `sm_pivot_subgroups_to_indicators()` prepares published subgroup
-#' counts for comparing subgroup proportions within each site. It keeps the
-#' original \code{site_id} and uses each subgroup label as an
-#' \code{indicator}, preserving that subgroup's numerator and denominator.
-#' The documentation calls this \strong{Framing Y}.
+#' Keep each site's ID and use the subgroup names as indicators
+#' (Framing Y). Each indicator keeps its own numerator and denominator.
+#' In the simulated example, site S001 has two rows for 2024. The rate
+#' for \code{frpm_yes} is based on 8 cases among 12 students and that
+#' for \code{frpm_no} on 3 among 7.
 #'
-#' Pass the result to [sm_estimate_from_aggregates()] with
-#' \code{family = "multivariate"} for marginal aggregate estimates
-#' (D1). This helper reshapes the counts; it does not estimate proportions,
-#' standard errors, or dependence between subgroups.
+#' Use [sm_pivot_subgroups_to_sites()] to give each group its own
+#' site ID (Framing X) or to prepare counts for shares of a common total.
+#' Both functions reshape counts. Neither estimates rates, standard errors
+#' or dependence between groups.
 #'
 #' @details
-#' \strong{Analysis unit and denominator.} Each returned site-year has
-#' several subgroup indicators. Their proportions are conditional on membership
-#' in each subgroup, using that subgroup's own denominator. Equal counts or
-#' denominators do not show that the same observational units contributed to
-#' different indicators. For example, two disjoint subgroups can have the
-#' same number of students. Subgroups can also overlap; labels and marginal
-#' counts alone do not identify the joint counts.
+#' \strong{Who contributes to each rate?} Two groups of 12 students
+#' can have the same denominator even if no student belongs to both.
+#' Groups may also overlap. The published counts alone generally cannot
+#' tell us how many students belong to both groups.
 #'
-#' When estimating D1 proportions, set \code{sampling_relation} in
-#' [sm_estimate_from_aggregates()] from the source information:
-#' \code{"same_units"} only when the marginals describe the same
-#' observed units, \code{"different_units"} when they differ, or
-#' \code{"unknown"} when this is not known. The pivot does not determine
-#' this relationship. If covariance is requested, D1 uses working
-#' independence; its off-diagonal zeros are an assumption. See
-#' [sm_frechet_envelope()] for the conditions on raw pairwise intervals
-#' and projected stress scenarios.
+#' For the table \code{pivoted_y} below, call [sm_estimate_from_aggregates()]
+#' with \code{family = "multivariate"} (D1),
+#' \code{framing = "subgroup_as_indicator"} and
+#' \code{indicators = attr(pivoted_y, "indicator_set")} to keep the
+#' subgroup order. Choose \code{sampling_relation} from what the source
+#' tells you about the students. Use \code{"same_units"} only if all the
+#' rates describe the same observed students, \code{"different_units"}
+#' if the sets of students differ and \code{"unknown"} (default) when
+#' the source does not say. The pivot makes no such choice.
 #'
-#' Use [sm_pivot_subgroups_to_sites()] with its default
-#' \code{partition_target = "none"} when each site-subgroup pair should
-#' instead have its own site identifier (Framing X). Both defaults preserve
-#' subgroup-specific numerators and denominators. If the question concerns
-#' subgroup shares of a common site total, use that function's explicit
-#' composition targets; merely representing subgroups as indicators does
-#' not create multinomial composition counts.
+#' The first D1 fit warns about working independence even if you omit
+#' the covariance matrix. With \code{vjt = TRUE}, the zeros off the
+#' diagonal express this assumption. See [sm_frechet_envelope()] for
+#' conditions on pairwise covariance bounds on the original scale and
+#' for projected sensitivity scenarios.
 #'
-#' \strong{Subgroup selection and missing rows.} \code{indicator_set}
-#' selects and orders subgroup labels. Each retained site-year must have
-#' at least two indicators and the same selected indicator set. With
-#' \code{na_action = "drop_row"}, any missing count or publisher-suppressed
-#' indicator removes the entire site-year group. With \code{"keep_na"},
-#' the function retains those groups and inserts missing subgroup rows with
-#' \code{NA} counts and \code{suppression_flag = TRUE}. These are missing
-#' values, not zero counts. Review the suppression and hidden-denominator
-#' settings in [sm_estimate_from_aggregates()] before estimation.
+#' \strong{Missing and suppressed counts.} If the publisher withholds the
+#' count for one of the two groups at S001, the default drops both rows
+#' for that year. Use \code{na_action = "keep_na"} to inspect them.
+#' A site-year with none of the selected labels is absent in either case.
 #'
-#' Recognized total labels, listed in [sm_pivot_subgroups_to_sites()],
-#' become \code{"ALL"} before duplicate and indicator-set checks.
-#' \code{source_subgroup} retains the publisher's spelling for observed
-#' rows. Split files containing school, district, or state rows by reporting
-#' level before using either helper; these functions do not separate levels.
+#' When estimating from this table, \code{suppression = "drop"} requires
+#' observed denominators. Exclude site-years with hidden denominators
+#' first. For a sensitivity analysis with a justified denominator bound,
+#' use \code{suppression = "upper_bound"},
+#' \code{suppression_sensitivity_acknowledge = TRUE},
+#' \code{suppressed_n_strategy = "worst_case_bound"} and
+#' \code{suppressed_n_bound}. An absent row supplies no such bound.
+#' With the denominator hidden, the bound alone gives no numerical
+#' variance estimate. When keeping suppressed rows for estimation, leave
+#' \code{vjt = FALSE} and \code{fpc = NULL}.
 #'
 #' @inheritParams sm_pivot_subgroups_to_sites
 #' @param indicator_set A character vector of at least two distinct
-#'   subgroup labels to retain in the specified order, or \code{NULL}
-#'   (default). With \code{NULL}, labels follow their first appearance in
-#'   \code{subgroup_col}. Supplied labels must occur in the data.
-#'   Recognized total labels become \code{"ALL"}; labels that then
-#'   coincide are rejected as duplicate indicators.
-#' @param na_action A single string: \code{"drop_row"} (default) or
-#'   \code{"keep_na"}. The default removes the entire site-year group
-#'   if any selected subgroup has a missing numerator, missing denominator,
-#'   or publisher suppression flag. \code{"keep_na"} retains these
-#'   groups and inserts \code{NA} rows for absent subgroup indicators.
+#'   subgroup labels in the desired order. Each must occur in the data.
+#'   The default, \code{NULL}, selects all observed labels in order of
+#'   first appearance for characters or in order of used factor levels.
+#'   The total labels listed in [sm_pivot_subgroups_to_sites()] become
+#'   \code{"ALL"} before checking for duplicate rows or labels. Two
+#'   labels that then coincide cannot be separate indicators.
+#' @param na_action With \code{"drop_row"} (default), remove the whole
+#'   site-year if any selected group is absent, has a missing count
+#'   (numerator or denominator) or carries a suppression flag.
+#'   With \code{"keep_na"}, keep these site-years and add a row for
+#'   each absent group.
 #'
-#' @return A tibble with one row per retained site-year-subgroup,
-#'   ordered by site, year, and \code{indicator_set}. It is structured
-#'   for [sm_estimate_from_aggregates()] with
-#'   \code{family = "multivariate"} and \code{aggregate_case = "D1"}.
-#'   It contains:
+#' @return A tibble with one row per selected subgroup in each retained
+#'   site-year, ordered by site, year and \code{indicator_set}. Every
+#'   site-year has the same indicators. The function stops if no site-years
+#'   remain or if there are fewer than two indicators.
 #'   \describe{
-#'     \item{\code{site_id}}{Original source site identifier.}
-#'     \item{\code{year}}{Integer year.}
-#'     \item{\code{indicator}}{Character scalar; the subgroup label
-#'       (each subgroup becomes a marginal indicator).}
-#'     \item{\code{c_jt}, \code{n_jt}}{Numerator and denominator
-#'       from \code{numerator_col} and \code{denominator_col}.}
-#'     \item{\code{suppression_flag}}{Always-present logical. It is
-#'       \code{TRUE} for publisher-flagged rows and otherwise \code{FALSE}.
-#'       Flags come from \code{suppression_col}, or from an existing
-#'       \code{suppression_flag} column when that argument is \code{NULL}.
-#'       Without either source flag column, observed rows are \code{FALSE};
-#'       missing subgroup rows inserted by \code{na_action = "keep_na"} are
-#'       \code{TRUE}.}
-#'     \item{\code{framing}}{Character scalar; the framing label
-#'       (\code{"subgroup_as_indicator"}).}
-#'     \item{\code{source_subgroup}}{Original publisher subgroup label for
-#'       observed rows; inserted missing-subgroup rows carry
-#'       \code{NA_character_}.}
+#'     \item{\code{site_id}, \code{year}}{The original site ID and the
+#'       integer year.}
+#'     \item{\code{indicator}, \code{source_subgroup}}{The subgroup label
+#'       used for estimation and the publisher's original spelling.}
+#'     \item{\code{c_jt}, \code{n_jt}}{Case count and denominator for
+#'       this subgroup at this site in this year.}
+#'     \item{\code{suppression_flag}}{Logical. On a source row this records
+#'       the publisher's flag. An inserted row has \code{TRUE}, with
+#'       \code{NA} for both counts and \code{NA_character_} for
+#'       \code{source_subgroup}.}
+#'     \item{\code{framing}}{The label \code{"subgroup_as_indicator"}.}
 #'   }
 #'
-#'   The \code{indicator_set} attribute records the selected subgroup
-#'   order. The \code{framing} and \code{na_action} attributes record
-#'   how the table was prepared. An error is raised if no site-year groups
-#'   remain or fewer than two indicators are retained per group.
+#'   The \code{indicator_set} attribute gives the selected subgroup order.
+#'   The \code{framing} and \code{na_action} attributes record the choices
+#'   used to prepare the table for \code{aggregate_case = "D1"}.
 #'
 #' @seealso
 #' \itemize{
-#'   \item \link[=sm_pivot_subgroups_to_sites]{Subgroup-as-site and composition counts}
-#'     for the alternative analysis units and denominators.
-#'   \item \link[=sm_estimate_from_aggregates]{Aggregate estimation} for the D1
-#'     estimator.
-#'   \item \link[=sm_frechet_envelope]{Fréchet diagnostic} for pairwise
-#'     intervals and projected stress.
-#'   \item \link[=sm_suppression_report]{Suppression audit} before pivoting.
-#'   \item \code{vignette("a5-published-aggregates")} for the walkthrough.
+#'   \item [sm_pivot_subgroups_to_sites()] for separate site IDs or
+#'     shares of a common total.
+#'   \item [sm_estimate_from_aggregates()] for subgroup rates and
+#'     [sm_frechet_envelope()] for sensitivity to dependence.
+#'   \item [sm_suppression_report()] to check flags in the source file.
+#'   \item \code{vignette("a5-published-aggregates", package = "sitemix")}
+#'     for an example with published counts.
 #' }
 #'
 #' @examples
-#' \dontshow{set.seed(1L)}
-#' # Synthetic publisher file (same as Framing X example)
-#' subgroups <- expand.grid(
-#'   site_id  = paste0("S", sprintf("%03d", 1:5)),
-#'   year     = 2024L,
-#'   subgroup = c("frpm_yes", "frpm_no"),
-#'   stringsAsFactors = FALSE
-#' )
-#' subgroups$c_jt <- c(8, 4, 7, 5, 9, 3, 10, 6, 5, 8)
-#' subgroups$n_jt <- c(12, 6, 11, 9, 13, 7, 15, 10, 8, 12)
+#' library(sitemix)
 #'
-#' pivoted_y <- sm_pivot_subgroups_to_indicators(
+#' # How many students in each of two groups took up a benefit?
+#' subgroups <- data.frame(
+#'   site_id = c("S001", "S001", "S002", "S002"),
+#'   year = 2024L,
+#'   subgroup = c("ell", "non_ell", "ell", "non_ell"),
+#'   c_jt = c(8, 3, 4, 10),
+#'   n_jt = c(12, 7, 6, 15)
+#' )
+#'
+#' # The schools stay as they are and each group becomes an indicator.
+#' sm_pivot_subgroups_to_indicators(
 #'   subgroups,
-#'   subgroup_col    = "subgroup",
-#'   numerator_col   = "c_jt",
+#'   subgroup_col = "subgroup",
+#'   numerator_col = "c_jt",
 #'   denominator_col = "n_jt"
 #' )
-#' head(pivoted_y)
-#'
 #' @family reshape
 #' @export
 sm_pivot_subgroups_to_indicators <- function(
@@ -834,7 +855,7 @@ sm_pivot_subgroups_to_indicators <- function(
   indicator_set = NULL,
   na_action = c("drop_row", "keep_na"),
   suppression_col = NULL,
-  suppression_flag_value = ""
+  suppression_flag_value = NULL
 ) {
   .sm_validate_data_frame(data)
   .sm_validate_pivot_column_arg(site_col, "site_col")
@@ -857,6 +878,8 @@ sm_pivot_subgroups_to_indicators <- function(
     required <- c(required, suppression_col)
   }
   .sm_require_columns(data, required)
+  .sm_validate_suppression_flag_value(suppression_flag_value)
+  .sm_require_input_rows(data)
 
   source_subgroup <- .sm_aggregate_chr(data[[subgroup_col]], subgroup_col)
   source <- tibble::tibble(
@@ -866,14 +889,15 @@ sm_pivot_subgroups_to_indicators <- function(
     source_subgroup = source_subgroup,
     c_jt = .sm_aggregate_integerish(data[[numerator_col]], numerator_col, allow_na = TRUE),
     n_jt = .sm_aggregate_integerish(data[[denominator_col]], denominator_col, allow_na = TRUE),
-    suppression_flag = .sm_pivot_suppression_flag(
+    suppression_flag = .sm_publisher_flag(
       data = data,
       suppression_col = suppression_col,
       suppression_flag_value = suppression_flag_value
     )
   )
   .sm_validate_pivot_indicator_duplicates(source)
-  indicator_set <- .sm_resolve_pivot_indicator_set(source$indicator, indicator_set)
+  observed <- .sm_pivot_subgroup_order(source$indicator, data[[subgroup_col]])
+  indicator_set <- .sm_resolve_pivot_indicator_set(observed, indicator_set)
 
   source <- source[source$indicator %in% indicator_set, , drop = FALSE]
   source <- .sm_pivot_complete_indicator_grid(source, indicator_set = indicator_set)
@@ -883,7 +907,7 @@ sm_pivot_subgroups_to_indicators <- function(
   .sm_validate_pivot_d1_groups(source)
 
   source$indicator <- factor(source$indicator, levels = indicator_set)
-  source <- source[order(source$site_id, source$year, source$indicator), , drop = FALSE]
+  source <- source[.sm_order_group_keys(source[c("site_id", "year", "indicator")]), , drop = FALSE]
   source$indicator <- as.character(source$indicator)
 
   out <- tibble::as_tibble(source)
@@ -895,9 +919,8 @@ sm_pivot_subgroups_to_indicators <- function(
 }
 
 .sm_validate_pivot_indicator_duplicates <- function(x) {
-  key <- paste(x$site_id, x$year, x$indicator, sep = "\r")
-  if (anyDuplicated(key)) {
-    i <- which(duplicated(key))[[1]]
+  i <- anyDuplicated(x[c("site_id", "year", "indicator")])
+  if (i != 0L) {
     .sm_abort_aggregate(
       "Subgroup-as-indicator pivot input must be unique by `(site_id, year, subgroup)`.",
       class = "sitemix_error_invalid_aggregate_row",
@@ -915,8 +938,7 @@ sm_pivot_subgroups_to_indicators <- function(
   invisible(TRUE)
 }
 
-.sm_resolve_pivot_indicator_set <- function(indicator, indicator_set) {
-  observed <- unique(indicator)
+.sm_resolve_pivot_indicator_set <- function(observed, indicator_set) {
   if (is.null(indicator_set)) {
     return(observed)
   }
@@ -986,7 +1008,7 @@ sm_pivot_subgroups_to_indicators <- function(
 }
 
 .sm_pivot_drop_incomplete_d1_groups <- function(source) {
-  key <- paste(source$site_id, source$year, sep = "\r")
+  key <- vctrs::vec_group_id(source[c("site_id", "year")])
   incomplete <- source$suppression_flag | is.na(source$c_jt) | is.na(source$n_jt)
   drop_keys <- unique(key[incomplete])
   if (length(drop_keys) == 0L) {
@@ -1002,10 +1024,10 @@ sm_pivot_subgroups_to_indicators <- function(
       class = "sitemix_error_ambiguous_dispatch",
       expected = "two or more subgroup indicators per site-year",
       actual = "zero rows",
-      fix = "Use `na_action = \"keep_na\"`, expand `indicator_set`, or inspect suppression/missingness."
+      fix = "Check subgroup coverage and suppression. Use `na_action = \"keep_na\"` for inspection before estimation."
     )
   }
-  groups <- split(seq_len(nrow(x)), paste(x$site_id, x$year, sep = "\r"))
+  groups <- .sm_site_year_groups(x)
   group_k <- vapply(groups, function(idx) length(unique(x$indicator[idx])), integer(1))
   if (any(group_k < 2L)) {
     first_group <- which(group_k < 2L)[[1]]

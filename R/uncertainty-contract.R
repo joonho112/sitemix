@@ -65,6 +65,51 @@
   )
 }
 
+# Estimates keep a record of their first standard errors and of the latest
+# smoothing. Read it here, because the reader may have dropped the columns
+# that show the same thing. Results from an older version have columns only.
+.sm_estimate_record <- function(x) {
+  record <- .sm_validate_design(x)
+  if (is.null(record)) as.data.frame(x) else record
+}
+
+# The standard errors that entered the latest smoothing step and those that came
+# out of it.
+.sm_smoothing_columns <- function(x) {
+  settings <- attr(x, "smoothing", exact = TRUE)
+  target <- settings$target_column
+  column <- sub("_smoothed$", "", target)
+  record <- .sm_estimate_record(x)
+  # After `overwrite = TRUE`, the column itself holds the smoothed values. A
+  # skipped step replaces nothing.
+  replaced <- isTRUE(settings$overwrite) && identical(as.vector(settings$status), "fit")
+  before <- if (replaced) record[[paste0(column, "_pre_smoothing")]] else x[[column]]
+  list(column = column, record = record, before = before, after = x[[target]])
+}
+
+# The settings of the fit are attributes, which code can change by accident.
+# Compare them with the summary of the fit, with the rows that the rule for the
+# model selects, with the label on each row and with the values: a standard error
+# left out of the model must not have changed.
+.sm_smoothing_settings_agree <- function(x, columns = .sm_smoothing_columns(x)) {
+  settings <- attr(x, "smoothing", exact = TRUE)
+  summary <- attr(x, "smoother_fit_summary", exact = TRUE)
+  belongs <- identical(columns$column, as.vector(settings$scale)) &&
+    identical(as.vector(settings$target_column), paste0(columns$column, "_smoothed"))
+  if (!belongs || is.null(columns$record[[settings$target_column]]) || is.null(columns$before)) {
+    return(FALSE)
+  }
+  same <- vapply(c("status", "scale", "scope", "overwrite", "target_column"), function(field) {
+    is.null(summary[[field]]) || identical(as.vector(summary[[field]]), as.vector(settings[[field]]))
+  }, logical(1))
+  selected <- which(.sm_smoothing_eligible_rows(x, columns$before, settings$scope, settings$min_n))
+  fitted <- if (identical(as.vector(settings$status), "fit")) selected else integer()
+  left_out <- !seq_len(nrow(x)) %in% fitted
+  all(same) && identical(as.vector(settings$eligible_rows), selected) &&
+    all(.sm_var_method_has_smoothing_suffix(columns$record$var_method_smoothed[fitted])) &&
+    identical(columns$before[left_out], columns$after[left_out])
+}
+
 .sm_smoothing_uncertainty_facts <- function(x) {
   n <- nrow(x)
   smoothing <- attr(x, "smoothing", exact = TRUE)
@@ -124,7 +169,8 @@
     identical(recorded_v$actual_scales, v_fact$actual_scales) &&
     identical(recorded_v$matrix_effect, v_fact$matrix_effect) &&
     identical(as.integer(recorded_v$matching_rows), as.integer(v_fact$matching_rows)) &&
-    identical(as.integer(recorded_v$incompatible_rows), as.integer(v_fact$incompatible_rows))
+    identical(as.integer(recorded_v$incompatible_rows), as.integer(v_fact$incompatible_rows)) &&
+    .sm_smoothing_settings_agree(x)
 
   stale_rows <- rep(FALSE, n)
   if (identical(smoothing$status, "fit") &&

@@ -1,6 +1,6 @@
 % =====================================================================
 % sitemix vignette bibliography
-% Last updated: 2026-09-09
+% Last updated: 2026-12-21
 %
 % Add new BibTeX entries here only after verifying the citation
 % against an authoritative source (DOI, journal page, or published
@@ -12,7 +12,7 @@
 %   - Multi-author or short-form: snake_case `author_year` or
 %     `author1_author2_year`: e.g. `fay_herriot_1979`, `wilson_1927`,
 %     `agresti_coull_1998`.
-%   - Self-citation: `lee_2026_sitemix`.
+%   - Software and methods: `lee_2026_sitemix`, `lee_hooper_2026_sitemix`.
 %
 % Keys cited in `dev/02_documentation_audit/02-style-cheatsheet.md`
 % and `04-authoring-conventions.md` are authoritative and MUST NOT
@@ -187,13 +187,48 @@
 }
 
 
-% -------- 14. Self-citation (R package) -------------------------------
+% -------- 14. Software and methods -----------------------------------
 @manual{lee_2026_sitemix,
-  title   = {{sitemix}: Site- and Group-Level Proportions, Rates, and
-             Sampling Uncertainty},
+  title   = {{sitemix}: Proportions and Sampling Uncertainty for Sites and Groups},
   author  = {Lee, JoonHo},
   year    = {2026},
-  note    = {R package version 0.3.0},
+  version = {1.0.0},
+  note    = {R package version 1.0.0},
   url     = {https://joonho112.github.io/sitemix/}
 }
-% Release maintenance: keep the package-version note synchronized with DESCRIPTION.
+
+@article{lee_hooper_2026_sitemix,
+  title   = {{sitemix}: An {R} package for site- and group-level proportions
+             and uncertainty from individual records and aggregate counts},
+  author  = {Lee, JoonHo and Hooper, Alison},
+  year    = {2026},
+  journal = {SoftwareX},
+  volume  = {36},
+  pages   = {103131},
+  doi     = {10.1016/j.softx.2026.103131}
+}
+% Update only the Manual entry when preparing a new software release.
+
+% -------- 15. Generalized variance functions (m6) ----------------------
+@article{siems_munnich,
+  title   = {Assessing the quality of generalized variance functions},
+  author  = {Siems, Inken and Münnich, Ralf},
+  journal = {AStA Wirtschafts- und Sozialstatistisches Archiv},
+  volume  = {19},
+  number  = {3--4},
+  pages   = {205--221},
+  year    = {2025},
+  doi     = {10.1007/s11943-025-00365-5}
+}
+
+% -------- 16. Compatibility of binary correlations (m7) ---------------
+@article{huber_maric,
+  title   = {Admissible {Bernoulli} correlations},
+  author  = {Huber, Mark and Marić, Nevena},
+  journal = {Journal of Statistical Distributions and Applications},
+  volume  = {6},
+  number  = {1},
+  pages   = {2},
+  year    = {2019},
+  doi     = {10.1186/s40488-019-0091-5}
+}

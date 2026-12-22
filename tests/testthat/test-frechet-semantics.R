@@ -160,6 +160,44 @@ test_that("D1b unknown provenance remains explicit heuristic stress semantics", 
   expect_true(sitemix:::.sm_validate_frechet_envelope_object(boundary))
 })
 
+test_that("smoothing preserves D1a intervals and only raw SE changes affect D1b", {
+  margins <- data.frame(
+    site_id = rep(paste0("S", 1:8), each = 2L), year = 2024L,
+    indicator = rep(c("a", "b"), 8L),
+    n_jt = rep(c(12L, 15L, 20L, 25L, 30L, 40L, 50L, 80L), each = 2L),
+    c_jt = c(3L, 4L, 5L, 6L, 6L, 8L, 8L, 10L, 9L, 12L, 12L, 16L, 15L, 20L, 24L, 32L)
+  )
+  p <- margins$c_jt / margins$n_jt
+  original <- p * (1 - p) / margins$n_jt
+  # Intercept-only log variance with the default residual bias correction.
+  fitted_var <- exp(mean(log(original)) + stats::var(log(original)) / 2)
+  for (regime in c("d1a", "d1b")) {
+    x <- quiet_step313_d1(
+      sm_estimate_from_aggregates(
+        margins, "multivariate", vst = "none", vjt = FALSE,
+        sampling_relation = if (regime == "d1a") "same_units" else "different_units"
+      )
+    )
+    for (field in c("se", "se_raw")) {
+      fit <- withCallingHandlers(
+        sm_smooth_variance(x, scale = field, formula = log_var ~ 1, overwrite = TRUE, min_rows = 5L),
+        sitemix_warning_raw_scale_smoothing = function(w) invokeRestart("muffleWarning")
+      )
+      expect_equal(fit$se^2, rep(fitted_var, nrow(margins)))
+      expect_identical(fit$se_pre_smoothing, x$se)
+      expect_identical(fit$se_raw, if (field == "se") x$se_raw else fit$se)
+      result <- sm_frechet_envelope(fit, population_regime = regime, subgroup_conditional_action = "allow")
+      stress <- regime == "d1b" && field == "se_raw"
+      expected <- if (stress) rep(fitted_var, 2L) else original[1:2]
+      expect_equal(unname(diag(result$V_independence[[1L]])), expected)
+      # At S1, p = 1/4 and q = 1/3, giving correlations -1/sqrt(6) and 2/sqrt(6).
+      pair <- result$raw_pairwise_intervals
+      endpoints <- c(pair$pairwise_covariance_lower[1L], pair$pairwise_covariance_upper[1L])
+      expect_equal(endpoints, c(-1, 2) * sqrt(prod(expected) / 6))
+    }
+  }
+})
+
 test_that("K3 projection diagnostics expose sign changes without calling scenarios bounds", {
   result <- suppressWarnings(
     sitemix:::.sm_frechet_from_vectors(
@@ -531,10 +569,10 @@ test_that("public Frechet format rejects every stale replay component", {
   }
 })
 
-test_that("public Frechet methods replay a K1 envelope without pair rows", {
+test_that("public Frechet methods replay a selected pair in the requested order", {
   envelope <- sitemix::sm_frechet_envelope(
-    step313_d1(K = 2L, vjt = FALSE),
-    indicator = "a",
+    step313_d1(K = 3L, vjt = FALSE),
+    indicator = c("c", "a"),
     population_regime = "d1a",
     psd_method = "shrink"
   )
@@ -544,8 +582,9 @@ test_that("public Frechet methods replay a K1 envelope without pair rows", {
 
   expect_match(rendered[[1L]], "sm_frechet_envelope", fixed = TRUE)
   expect_s3_class(summarized, "summary.sm_frechet_envelope")
-  expect_identical(unique(summarized$K), 1L)
-  expect_identical(nrow(envelope$raw_pairwise_intervals), 0L)
+  expect_identical(unique(summarized$K), 2L)
+  expect_identical(nrow(envelope$raw_pairwise_intervals), 1L)
+  expect_identical(rownames(envelope$V_independence[[1L]]), c("c", "a"))
 })
 
 
@@ -578,5 +617,226 @@ test_that("degenerate Frechet margins produce valid collapsed intervals", {
         length(printed) > 0
     }, logical(1))
     expect_true(all(ok), info = paste("n =", n, "cases =", length(ok)))
+  }
+})
+
+frechet_margins <- function(counts, n = 10L, relation = "same_units", ...) {
+  data <- data.frame(
+    site_id = "S", year = 2024L, indicator = letters[seq_along(counts)],
+    c_jt = counts, n_jt = n
+  )
+  quiet_step313_d1(sm_estimate_from_aggregates(
+    data, "multivariate", sampling_relation = relation, ...
+  ))
+}
+
+test_that("formal eligibility checks all original correction requests before selection", {
+  for (v in c(FALSE, TRUE)) {
+    edge <- c(0L, 10L, 6L)
+    corrected <- frechet_margins(
+      edge, bias_correction = "binomial_bc", boundary_method = "none", vjt = v
+    )
+    finite <- frechet_margins(edge, fpc = 20L, vjt = v)
+    census <- frechet_margins(edge, fpc = 10L, vjt = v)
+    shifted <- frechet_margins(edge, anscombe = TRUE, vjt = v)
+
+    check_cause <- function(x, cause) {
+      err <- expect_error(
+        sm_frechet_envelope(x, indicator = c("a", "b"), population_regime = "d1a"),
+        class = "sitemix_error_invalid_population_regime"
+      )
+      expect_identical(class(err)[1L], "sitemix_error_invalid_population_regime")
+      expect_s3_class(err, "sitemix_error")
+      expect_match(strsplit(conditionMessage(err), "\n")[[1L]][1L], cause, fixed = TRUE)
+      expect_true(nzchar(err$fix))
+    }
+
+    check_cause(corrected, "binomial_bc")
+    check_cause(finite, "FPC")
+    check_cause(census, "FPC")
+    check_cause(shifted, "Anscombe")
+    boundary_only <- frechet_margins(
+      c(0L, 10L), bias_correction = "binomial_bc", boundary_method = "none", vjt = v
+    )
+    check_cause(boundary_only, "binomial_bc")
+  }
+})
+
+test_that("formal selection checks labels, cardinality and completeness in every group", {
+  for (v in c(FALSE, TRUE)) {
+    data <- data.frame(
+      site_id = rep(c("T", "S"), each = 3L), year = 2024L,
+      indicator = rep(c("x", "y", "z"), 2L),
+      c_jt = c(12L, 4L, 8L, 2L, 6L, 4L), n_jt = rep(c(20L, 10L), each = 3L)
+    )
+    x <- quiet_step313_d1(sm_estimate_from_aggregates(
+      data, "multivariate", sampling_relation = "same_units", vjt = v
+    ))
+    full <- sm_frechet_envelope(x, population_regime = "d1a")
+    expect_identical(nrow(full$raw_pairwise_intervals), 6L)
+    pair <- sm_frechet_envelope(x, indicator = c("y", "x"), population_regime = "d1a")
+    tab <- pair$raw_pairwise_intervals
+    expect_identical(tab$site_id, c("S", "T"))
+    expect_identical(tab$indicator_1, c("y", "y"))
+    expect_identical(tab$indicator_2, c("x", "x"))
+    expect_identical(tab$n_common, c(10, 20))
+    expect_equal(tab$p_1, c(0.6, 0.2))
+    expect_equal(tab$p_2, c(0.2, 0.6))
+    expect_lt(max(abs(tab$pairwise_covariance_lower - c(-0.012, -0.006))), 1e-12)
+    expect_lt(max(abs(tab$pairwise_covariance_upper - c(0.008, 0.004))), 1e-12)
+    expect_true(sitemix:::.sm_validate_frechet_envelope_object(pair))
+    for (mat in pair$V_independence) {
+      expect_identical(dimnames(mat), list(c("y", "x"), c("y", "x")))
+    }
+    for (bad in list("missing", c("x", "x"), "", character(), NA_character_, 1)) {
+      expect_error(
+        sm_frechet_envelope(x, indicator = bad, population_regime = "d1a"),
+        class = "sitemix_error_invalid_indicator"
+      )
+    }
+    expect_error(
+      sm_frechet_envelope(x, indicator = "x", population_regime = "d1a"),
+      class = "sitemix_error_invalid_indicators"
+    )
+    if (v) {
+      expect_error(x[x$indicator != "z", ], class = "sitemix_error_estimate_vcov_invariant")
+    } else {
+      partial <- x[x$site_id == "S" | x$indicator == "z", ]
+      expect_error(
+        sm_frechet_envelope(partial, indicator = c("x", "y"), population_regime = "d1a"),
+        class = "sitemix_error_invalid_indicators"
+      )
+    }
+  }
+})
+
+test_that("raw D1a limits agree over 15 allowed boundary and transformation choices", {
+  for (method in c("none", "wilson_floor", "agresti_coull")) {
+    for (vst in c("none", "arcsine", "logit")) {
+      estimate <- frechet_margins(c(2L, 6L), boundary_method = method, vst = vst, vjt = FALSE)
+      tab <- sm_frechet_envelope(estimate, population_regime = "d1a")$raw_pairwise_intervals
+      expect_identical(nrow(tab), 1L)
+      expect_lt(abs(tab$pairwise_covariance_lower + 0.012), 1e-12)
+      expect_lt(abs(tab$pairwise_covariance_upper - 0.008), 1e-12)
+
+      if (vst != "logit") {
+        boundary <- frechet_margins(c(0L, 6L), boundary_method = method, vst = vst, vjt = FALSE)
+        edge <- sm_frechet_envelope(boundary, population_regime = "d1a")$raw_pairwise_intervals
+        expect_identical(nrow(edge), 1L)
+        expect_identical(edge$pairwise_covariance_lower, 0)
+        expect_identical(edge$pairwise_covariance_upper, 0)
+        expect_true(is.na(edge$pairwise_correlation_lower))
+        expect_true(is.na(edge$pairwise_correlation_upper))
+      }
+    }
+  }
+})
+
+test_that("formal D1a endpoints match feasible B samples and detect a large-n divisor error", {
+  d1 <- frechet_margins(c(2L, 6L))
+  tab <- sm_frechet_envelope(d1, population_regime = "d1a")$raw_pairwise_intervals
+  empirical <- vapply(list(3:8, 1:6), function(successes) {
+    records <- data.frame(
+      site_id = "S", year = 2024L, a = as.integer(1:10 <= 2L),
+      b = as.integer(1:10 %in% successes)
+    )
+    fit <- sm_estimate(records, "multivariate", indicators = c("a", "b"), vst = "none", vjt = TRUE)
+    as.matrix(fit$V[[1L]])["a", "b"]
+  }, numeric(1L))
+  expect_equal(empirical, c(tab$pairwise_covariance_lower, tab$pairwise_covariance_upper), tolerance = 1e-12)
+
+  n <- 1e6
+  x <- frechet_margins(c(2e5, 6e5), n = n)
+  large <- sm_frechet_envelope(x, population_regime = "d1a")$raw_pairwise_intervals
+  actual <- c(large$pairwise_covariance_lower, large$pairwise_covariance_upper)
+  centered <- c(0, 0.2) - 0.2 * 0.6
+  expect_identical(large$n_common, n)
+  expect_lt(max(abs(actual - centered / n)), 1e-12)
+  expect_lt(max(abs(n * actual - centered)), 1e-12)
+  expect_gt(min(abs(n * centered / (n - 1) - centered)), 1e-12)
+})
+
+test_that("D1b selection keeps stress semantics and cannot relabel same-unit estimates", {
+  for (relation in c("unknown", "different_units")) {
+    d1 <- frechet_margins(c(2L, 6L, 1L), c(10L, 12L, 20L), relation = relation, vjt = TRUE)
+    choose_pair <- function(action) {
+      sm_frechet_envelope(
+        d1, indicator = c("b", "a"), population_regime = "d1b",
+        subgroup_conditional_action = action
+      )
+    }
+    expect_warning(warned <- choose_pair("warn"), class = "sitemix_warning_frechet_d1b_heuristic")
+    expect_silent(allowed <- choose_pair("allow"))
+    expect_error(choose_pair("error"), class = "sitemix_error_frechet_d1b_disallowed")
+    expect_identical(warned$raw_pairwise_intervals, allowed$raw_pairwise_intervals)
+    expect_identical(allowed$raw_pairwise_intervals$interval_scope, "heuristic_pairwise_stress_range")
+    expect_true(is.na(allowed$raw_pairwise_intervals$n_common))
+    expect_identical(allowed$projected_scenario_role, "stress_scenario_not_bound")
+    expect_true(sitemix:::.sm_validate_frechet_envelope_object(allowed))
+  }
+  expect_error(
+    sm_frechet_envelope(frechet_margins(c(2L, 6L)), population_regime = "d1b"),
+    class = "sitemix_error_invalid_population_regime"
+  )
+})
+
+test_that("PSD projection keeps a boundary row and validates both stress scenarios", {
+  x <- frechet_margins(c(0L, 5L, 5L, 5L), vjt = TRUE)
+  for (method in c("higham", "shrink")) {
+    result <- sm_frechet_envelope(x, population_regime = "d1a", psd_method = method)
+    mat <- result$projected_negative_dependence_stress[[1L]]
+    expect_true(all(mat["a", ] == 0))
+    expect_equal(unname(diag(mat)), c(0, 0.025, 0.025, 0.025), tolerance = 1e-12)
+    expect_true(any(result$projection_diagnostics$projection_attempted))
+    expect_true(all(result$projection_diagnostics$converged[result$projection_diagnostics$projection_attempted]))
+    expect_true(sitemix:::.sm_validate_frechet_envelope_object(result))
+    broken <- result
+    broken$projection_diagnostics$raw_interval_violations[1L] <- 99L
+    expect_error(summary(broken), class = "sitemix_error_frechet_envelope_missing")
+  }
+})
+
+test_that("indicator selection cannot conceal incompatible original marginals", {
+  varying <- frechet_margins(c(2L, 6L, 1L), n = c(10L, 10L, 12L))
+  expect_error(
+    sm_frechet_envelope(varying, indicator = c("a", "b"), population_regime = "d1a"),
+    "common denominator", class = "sitemix_error_invalid_population_regime"
+  )
+  suppressed <- frechet_margins(c(2L, 6L, NA_integer_))
+  expect_error(
+    sm_frechet_envelope(suppressed, indicator = c("a", "b"), population_regime = "d1a"),
+    class = "sitemix_error_invalid_indicators"
+  )
+})
+
+test_that("pair labels cannot hide a duplicated pair behind a delimiter", {
+  ids <- c("A", "B\rC", "A\rB", "C")
+  rows <- data.frame(site_id = "S", year = 2024L, indicator = ids, c_jt = 5L, n_jt = 10L)
+  e <- quiet_step313_d1(sm_estimate_from_aggregates(
+    rows, "multivariate", sampling_relation = "same_units", indicators = ids
+  ))
+  env <- sm_frechet_envelope(e, indicator = ids, population_regime = "d1a")
+  expect_true(sitemix:::.sm_validate_frechet_envelope_object(env))
+  expect_identical(nrow(env$raw_pairwise_intervals), 6L)
+  # Both pairs print as A\rB\rC if concatenated. Their coordinates differ.
+  env$raw_pairwise_intervals$indicator_1[1L] <- ids[3L]
+  env$raw_pairwise_intervals$indicator_2[1L] <- ids[4L]
+  expect_error(summary(env), class = "sitemix_error_frechet_envelope_missing")
+})
+
+test_that("format and print still revalidate modified stress matrices and diagnostics", {
+  e <- frechet_margins(c(0L, 5L, 5L, 5L), vjt = TRUE)
+  for (method in c("higham", "shrink")) {
+    x <- sm_frechet_envelope(e, population_regime = "d1a", psd_method = method)
+    expect_true(any(summary(x)$projection_attempted))
+    expect_identical(utils::capture.output(print(x)), format(x))
+    tampered <- x
+    tampered$projection_diagnostics$raw_interval_violations[1L] <- 99L
+    changed <- x
+    changed$projected_negative_dependence_stress[[1L]][1L, 1L] <- 44
+    for (bad in list(tampered, changed)) {
+      expect_error(format(bad, n = 0L), class = "sitemix_error_frechet_envelope_missing")
+      expect_error(print(bad), class = "sitemix_error_frechet_envelope_missing")
+    }
   }
 })

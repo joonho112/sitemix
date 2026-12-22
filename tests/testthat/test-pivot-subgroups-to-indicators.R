@@ -199,3 +199,50 @@ test_that("subgroup-as-indicator pivot validates indicator_set and na_action", {
     class = "sitemix_error_invalid_na_action"
   )
 })
+
+test_that("an embedded year and delimiter cannot merge distinct indicator keys", {
+  d <- data.frame(
+    site_id = rep(c("A\r2024", "A"), each = 2L),
+    year = rep(2025:2024, each = 2L),
+    group = rep(c("X", "2025\rX"), 2L),
+    count = 1:4, n = 10L
+  )
+  pivot <- function(x) {
+    sm_pivot_subgroups_to_indicators(
+      x, subgroup_col = "group", numerator_col = "count", denominator_col = "n"
+    )
+  }
+  expect_error(pivot(rbind(d, d[1L, ])), class = "sitemix_error_invalid_aggregate_row")
+  out <- pivot(d)
+  pos <- match(d$count, out$c_jt)
+  expect_identical(out$site_id[pos], d$site_id)
+  expect_identical(out$year[pos], d$year)
+  expect_identical(out$indicator[pos], d$group)
+})
+
+test_that("pivot site sorting preserves subgroup order and explicit selections", {
+  ids <- c("\uac00", "\u00e4", "Z", "a")
+  expected <- ids[c(3L, 4L, 2L, 1L)]
+  d <- data.frame(
+    site_id = rep(ids, each = 3L), year = 2025L, subgroup = c("B", "total", "A"),
+    c_jt = c(1L, 4L, 3L), n_jt = c(10L, 20L, 10L)
+  )
+  pivot <- function(fun, ...) {
+    fun(d, subgroup_col = "subgroup", numerator_col = "c_jt", denominator_col = "n_jt", ...)
+  }
+  sites <- pivot(sm_pivot_subgroups_to_sites)
+  expect_identical(unique(sites$source_site_id), expected)
+  by_indicator <- pivot(sm_pivot_subgroups_to_indicators)
+  expect_identical(unique(by_indicator$site_id), expected)
+  expect_identical(attr(by_indicator, "indicator_set"), c("B", "ALL", "A"))
+  d$subgroup <- factor(d$subgroup, levels = c("total", "A", "unused", "B"))
+  levels_used <- pivot(sm_pivot_subgroups_to_indicators)
+  expect_identical(unique(levels_used$indicator), c("ALL", "A", "B"))
+  explicit <- pivot(sm_pivot_subgroups_to_indicators, indicator_set = c("B", "A"))
+  expect_identical(explicit$indicator, rep(c("B", "A"), length(ids)))
+  for (target in c("case_composition", "denominator_composition")) {
+    counts <- pivot(sm_pivot_subgroups_to_sites, partition_target = target)
+    expect_identical(counts$site_id, expected)
+    expect_identical(attr(counts, "indicator_order"), c("A", "B"))
+  }
+})

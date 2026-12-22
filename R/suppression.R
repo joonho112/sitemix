@@ -1,139 +1,155 @@
 # Aggregate suppression detection ------------------------------------------
 
-#' Summarize suppression and reporting thresholds in aggregate data
+#' Count suppressed values and small denominators in a published table
 #'
 #' @encoding UTF-8
 #'
 #' @description
-#' `sm_suppression_report()` counts publisher-suppressed rows and rows
-#' below a chosen denominator threshold. It also reports whether
-#' suppressed denominators are observed. Use it to examine published
-#' input data before calling [sm_estimate_from_aggregates()]. It does
-#' not fill in hidden values.
+#' `sm_suppression_report()` counts how often a publisher withheld a
+#' value and how often an observed group fell below a reporting threshold.
+#' Use it before [sm_estimate_from_aggregates()] to see which counts
+#' and denominators are available. It does not fill in hidden values.
 #'
 #' @details
-#' The report groups rows into three tiers:
+#' Suppose a site reports that 1 of 9 students was eligible for free or
+#' reduced-price meals. At the default threshold of 30, this row falls
+#' in Tier 2. If the publisher withholds the 1 but reports the 9, the
+#' row falls in Tier 1 alone. The denominator is the same in both cases.
+#'
 #' \describe{
-#'   \item{Tier 1 -- suppressed}{Rows identified by a publisher flag or
-#'     a missing numerator with an observed positive denominator. A
-#'     \code{suppression_when} predicate overrides both rules. Missing
-#'     denominators alone do not identify suppression.}
-#'   \item{Tier 2 -- below threshold}{Rows that are not suppressed and have
-#'     an observed denominator smaller than \code{accountability_n}.}
-#'   \item{Tier 3 -- meets threshold}{Rows that are not suppressed and have
-#'     an observed denominator at least as large as \code{accountability_n}.}
+#'   \item{Tier 1}{The publisher flagged the count as suppressed or
+#'     the numerator is missing and the denominator is positive. A
+#'     function supplied in `suppression_when` replaces this rule.}
+#'   \item{Tier 2}{The count is available and the observed denominator
+#'     is smaller than `accountability_n`.}
+#'   \item{Tier 3}{The count is available and the observed denominator
+#'     is at least `accountability_n`.}
 #' }
-#' These tiers describe suppression and the chosen size threshold.
-#' The report retains missing-denominator counts separately. Its
-#' \code{accountability_n} threshold can be changed; it is distinct
-#' from the fixed 11--29 denominator range used by
-#' \code{sm_smooth_variance(scope = "tier2")}.
 #'
-#' Each group defined by \code{by} (for example,
-#' \code{c("subgroup", "year")}) receives counts and proportions.
-#' For suppressed rows, the report distinguishes retaining missing
-#' estimates from an explicitly acknowledged variance-sensitivity
-#' analysis. Use [sm_diagnose()] to examine the resulting estimates.
+#' An observed numerator, including zero, requires a denominator. When
+#' both counts are missing, the row counts toward `n_denominator_missing`.
+#' It enters Tier 1 only if a flag or your rule marks it as suppressed.
+#' Otherwise it belongs to no tier. The three tier counts can therefore
+#' sum to less than `n_rows`.
 #'
-#' @param x A data frame or tibble of aggregate input data. Required
-#'   columns depend on the input format; see
-#'   [sm_estimate_from_aggregates()].
-#' @param by A character vector, or \code{NULL} for one overall row.
-#'   Columns to group the report by after
-#'   aggregate normalization. Defaults to
-#'   \code{c("subgroup", "year")}. Each group gets its own row in
-#'   the returned tibble.
-#' @param id_cols Character vector of length two. Site and year
-#'   column names. Defaults to \code{c("site_id", "year")}.
-#' @param numerator_col Character scalar or \code{NULL} (default
-#'   \code{NULL}). Source numerator column name. Required when the
-#'   publisher uses other column names.
-#' @param denominator_col Character scalar or \code{NULL} (default
-#'   \code{NULL}). Source denominator column name. Required when the
-#'   publisher uses other column names.
-#' @param indicator_col Character scalar or \code{NULL} (default
-#'   \code{NULL}). Source indicator column for long-form input (one
-#'   row per site-year-indicator).
-#' @param subgroup_col Character scalar or \code{NULL} (default
-#'   \code{NULL}). Source subgroup column for publisher files with
-#'   subgroup decomposition.
-#' @param suppression_col Character scalar or \code{NULL} (default
-#'   \code{NULL}). Source publisher suppression flag column. With
-#'   \code{NULL}, an existing \code{suppression_flag} column is used.
-#' @param suppression_flag_value Value or vector of values marking
-#'   publisher suppression in \code{suppression_col}. Defaults to
-#'   \code{""} (the empty string).
-#' @param suppression_when Function or \code{NULL} (default
-#'   \code{NULL}). Optional predicate returning one logical value per
-#'   normalized row; overrides flag and missing-numerator detection.
-#' @param min_n A positive whole number stored in the report's
-#'   \code{min_n} attribute. Defaults to \code{10L}. The tier counts
-#'   use suppression status and \code{accountability_n}; changing
-#'   \code{min_n} alone does not change those counts.
-#' @param accountability_n Positive integer scalar. Tier-2 /
-#'   Tier-3 boundary. Among rows that are not suppressed, those with
-#'   \eqn{n_{jt} <}{n_jt <} \code{accountability_n} are Tier 2;
-#'   those meeting the threshold are Tier 3.
-#'   Defaults to \code{30L}.
+#' The size flags in [sm_diagnose()] can overlap. Here, changing
+#' `accountability_n` moves rows with observed counts between Tiers 2 and 3.
+#' It has no effect on the fixed range of 11 to 29 students used by
+#' `sm_smooth_variance(scope = "tier2")`.
 #'
-#' @return A \code{sitemix_suppression_report} tibble with one row
-#'   per group defined by \code{by} and the following columns:
+#' \strong{When the denominator is hidden.} A bound on the denominator
+#' does not tell us how many students contributed. Keep the denominator
+#' missing in the report. At estimation, `suppression = "drop"` retains
+#' missing estimates for suppressed rows with observed denominators.
+#' First exclude rows with hidden denominators, including the entire
+#' affected site-year when estimating several indicators together (D1).
+#'
+#' For a sensitivity analysis with a hidden denominator, verify suppression
+#' and explicitly mark the row. In [sm_estimate_from_aggregates()],
+#' set these options together.
+#' \itemize{
+#'   \item \code{suppression = "upper_bound"}
+#'   \item \code{suppression_sensitivity_acknowledge = TRUE}
+#'   \item \code{suppressed_n_strategy = "worst_case_bound"}
+#'   \item \code{suppressed_n_bound} equal to a justified positive integer
+#'     no larger than \code{min_n}.
+#' }
+#' With suppressed
+#' rows this analysis uses `vst = "arcsine"` and `anscombe = FALSE`.
+#' The estimate and SE stay missing. A separate variance calculation
+#' at probability 0.5 is possible only with an observed denominator.
+#'
+#' @param x A data frame or tibble with site and year identifiers.
+#'   In a long table use `c_jt` and `n_jt` for the numerator and
+#'   denominator. In a wide table use \verb{c_jt_<indicator>} with
+#'   either a common `n_jt` or matching \verb{n_jt_<indicator>} columns.
+#'   Keep the two layouts separate, including after renaming columns.
+#' @param by Distinct names of columns to group by after mapping the
+#'   names and expanding wide rows. The default is `c("subgroup", "year")`.
+#'   Use `NULL` for one overall row.
+#' @param id_cols Two column names, site followed by year. Defaults to
+#'   `c("site_id", "year")`.
+#' @param numerator_col Name of the column to use as `c_jt`. Leave
+#'   `NULL` (default) for the standard names in `x`.
+#' @param denominator_col Name of the column to use as `n_jt`. Leave
+#'   `NULL` (default) for the standard names in `x`.
+#' @param indicator_col Name of the indicator column in a long table.
+#'   With `NULL` (default), use `indicator` if present. A long table
+#'   without this column gets the label `"aggregate"`.
+#' @param subgroup_col Name of the subgroup column. With `NULL`
+#'   (default), use `subgroup` if present.
+#' @param suppression_col Name of the publisher's suppression flag.
+#'   With `NULL` (default), use `suppression_flag` if present. In a wide
+#'   table the flag applies to every indicator in the row.
+#' @param suppression_flag_value One or more markers for suppression.
+#'   Each must have a value. For a logical flag, `TRUE` means suppressed. Leave
+#'   the default `NULL` or supply a single `TRUE`. Negate a column that
+#'   marks observed rows. For a character or factor flag, specify the
+#'   marker, for example `"*"` for an asterisk or `""` for a blank.
+#'   Missing flags alone do not indicate suppression.
+#' @param suppression_when A function of the numerators `C`, denominators
+#'   `N` and optionally the logical `flag`. The default (`NULL`) uses
+#'   the Tier 1 rule above. Return \code{TRUE} or \code{FALSE} for each expanded
+#'   row or a single logical value for all rows. Do not return \code{NA}. Always mark a missing
+#'   numerator with a positive denominator. For example,
+#'   `function(C, N, flag) is.na(C) | flag` also marks rows with both
+#'   counts missing. A function of counts alone can omit the marker
+#'   for a text or factor flag. Supply the marker when using `flag`,
+#'   `suppression_flag`, or `...` in the function, or when grouping
+#'   by `suppression_flag`.
+#' @param min_n Positive whole number (default `10L`) saved in the
+#'   `min_n` attribute. Changing it alone leaves the tier counts unchanged.
+#' @param accountability_n Positive whole number (default `30L`) setting
+#'   the smallest denominator for Tier 3.
+#'
+#' @return A `sitemix_suppression_report` tibble with one row for each
+#'   combination of the `by` columns. A wide input row contributes once
+#'   per indicator. The grouping columns are followed by these results.
 #'   \describe{
-#'     \item{group columns}{The grouping columns from \code{by}
-#'       (e.g., \code{subgroup}, \code{year}).}
-#'     \item{\code{n_rows}}{Integer total row count in the group.}
-#'     \item{\code{n_tier1}}{Integer count of Tier 1 (publisher-
-#'       suppressed) rows in the group.}
-#'     \item{\code{n_tier2}}{Integer count of Tier 2 (observed
-#'       below \code{accountability_n}) rows.}
-#'     \item{\code{n_tier3}}{Integer count of Tier 3 (observed and
-#'       meets threshold) rows.}
-#'     \item{\code{n_suppressed_hidden_denominator}}{Integer count
-#'       of suppressed rows whose denominator is also hidden.}
-#'     \item{\code{n_denominator_missing}}{Integer count of rows
-#'       with a missing denominator value.}
-#'     \item{\code{pct_suppressed}}{Numeric share of suppressed
-#'       rows in the group (Tier 1).}
-#'     \item{\code{pct_below_accountability}}{Numeric share of
-#'       suppressed rows plus rows that are not suppressed and fall below
-#'       the threshold:
-#'       Tier 1 rows plus Tier 2 rows
-#'       below \code{accountability_n}.}
-#'     \item{\code{median_n_suppressed}}{Numeric; median denominator
-#'       of suppressed rows when observable, else \code{NA}.}
-#'     \item{\code{denominator_observed_on_suppressed}}{Logical;
-#'       \code{TRUE} when every Tier 1 row in the group carries an
-#'       observable denominator.}
-#'     \item{\code{suppression_sources}}{Character; a compact
-#'       list of the detection rules used (publisher flag,
-#'       missing numerator, or user predicate).}
-#'     \item{\code{recommended_action}}{Character; a one-line
-#'       recommendation distinguishing retained missing estimates from
-#'       an acknowledged variance sensitivity.}
-#'     \item{\code{sensitivity_role}}{Character with two values:
-#'       \itemize{
-#'         \item \code{"none"} when Tier 1 is absent.
-#'         \item \code{"nonidentified_variance_sensitivity"} otherwise.
-#'       }
-#'     }
-#'     \item{\code{sensitivity_numeric_variance_available}}{Logical;
-#'       \code{TRUE} only when Tier-1 denominators are all observed, so a
-#'       separated worst-case variance can be quantified.}
-#'     \item{\code{sensitivity_requires_acknowledgement}}{Logical;
-#'       \code{TRUE} whenever a Tier-1 row is present.}
-#'     \item{\code{upper_bound_role}}{Character; identifies the
-#'       legacy \code{"upper_bound"} option as a non-identified
-#'       variance-sensitivity scenario rather than an estimate. This older
-#'       counterpart of \code{sensitivity_role} uses \code{"not_applicable"}
-#'       when Tier 1 is absent, whereas \code{sensitivity_role} uses
-#'       \code{"none"}.}
+#'     \item{\code{n_rows}, \code{n_tier1}, \code{n_tier2}, \code{n_tier3}}{
+#'       Integer counts of all rows in the group and those in each tier.}
+#'     \item{\code{pct_suppressed}, \code{pct_below_accountability}}{
+#'       Proportions from 0 to 1. Both use `n_rows` as the denominator.
+#'       The first counts Tier 1 alone. The second counts Tiers 1 and 2
+#'       together, including suppressed rows with large or hidden
+#'       denominators.}
+#'     \item{\code{n_denominator_missing}, \code{n_suppressed_hidden_denominator}}{
+#'       Integer counts of all rows missing a denominator and the subset
+#'       in Tier 1, respectively.}
+#'     \item{\code{median_n_suppressed}}{Median of observed denominators
+#'       in Tier 1, or `NA` if none are observed.}
+#'     \item{\code{denominator_observed_on_suppressed}}{`TRUE` if every
+#'       Tier 1 denominator is observed, including when Tier 1 is empty.}
+#'     \item{\code{suppression_sources}}{Comma-separated reasons for
+#'       suppression in the group. The attribute `suppression_detection_path`
+#'       records the rule used for the table as a whole.}
+#'     \item{\code{recommended_action}}{A suggested action for the group. When a
+#'       denominator is hidden on a suppressed row, exclude the row before
+#'       estimation or consider the sensitivity analysis in \emph{Details}.
+#'       The label for that choice is
+#'       `"drop_or_acknowledge_unquantified_sensitivity"`.}
+#'     \item{\code{sensitivity_role}}{`"none"` if Tier 1 is empty and
+#'       `"nonidentified_variance_sensitivity"` otherwise. The published
+#'       counts do not identify the suppressed proportion.}
+#'     \item{\code{sensitivity_numeric_variance_available}}{`TRUE` if
+#'       there is at least one Tier 1 row and every Tier 1 denominator
+#'       is observed.}
+#'     \item{\code{sensitivity_requires_acknowledgement}}{`TRUE` if
+#'       there is at least one Tier 1 row. A sensitivity analysis then
+#'       requires explicit acknowledgement.}
+#'     \item{\code{upper_bound_role}}{Older name for `sensitivity_role`.
+#'       It uses `"not_applicable"` when Tier 1 is empty.}
 #'   }
 #'
-#' Two older column names are also retained:
-#' \code{upper_bound_numeric_variance_available} mirrors
-#' \code{sensitivity_numeric_variance_available};
-#' \code{upper_bound_requires_acknowledgement} mirrors
-#' \code{sensitivity_requires_acknowledgement}.
+#' Two older column names give the same information.
+#' \itemize{
+#'   \item \code{upper_bound_numeric_variance_available} indicates whether a
+#'     variance can be calculated. The current name is
+#'     \code{sensitivity_numeric_variance_available}.
+#'   \item \code{upper_bound_requires_acknowledgement} indicates whether
+#'     the analyst must acknowledge the sensitivity assumption. This is also
+#'     recorded in \code{sensitivity_requires_acknowledgement}.
+#' }
 #'
 #' @seealso
 #' \itemize{
@@ -143,37 +159,32 @@
 #'     diagnostics.
 #'   \item \code{\link[=sm_pivot_subgroups_to_sites]{sm_pivot_subgroups_to_sites()}}
 #'     and \code{\link[=sm_pivot_subgroups_to_indicators]{sm_pivot_subgroups_to_indicators()}}
-#'     for reshaping subgroup data before making the report.
+#'     for reshaping subgroup data after checking the original table.
+#'     The second function can drop an entire site and year when a
+#'     subgroup count is suppressed.
 #'   \item \code{vignette("a5-published-aggregates")} and
 #'     \code{vignette("a6-diagnostics-and-suppression")} for the applied
 #'     walkthroughs.
 #' }
 #'
 #' @examples
-#' \dontshow{set.seed(1L)}
-#' # Prepare aggregate counts from the simulated data:
-#' counts_path <- system.file(
-#'   "extdata", "prek_sim_counts.rds",
-#'   package = "sitemix", mustWork = TRUE
+#' library(sitemix)
+#'
+#' # How many of the 50 sites have fewer than 30 students in each year?
+#' counts <- readRDS(
+#'   system.file("extdata", "prek_sim_counts.rds", package = "sitemix")
 #' )
-#' counts <- readRDS(counts_path)
-#'
-#' d0 <- counts[, c("site_id", "year", "n_jt", "c_jt_frpm")]
-#' d0$indicator <- "frpm"
-#' d0$c_jt <- d0$c_jt_frpm
-#' d0$subgroup <- "all"
-#' d0 <- d0[c("site_id", "year", "subgroup", "indicator", "c_jt", "n_jt")]
-#'
+#' published <- subset(
+#'   counts,
+#'   select = c(site_id, year, n_jt, c_jt_frpm)
+#' )
+#' published$indicator <- "frpm"
 #' report <- sm_suppression_report(
-#'   d0,
-#'   by              = c("subgroup", "year"),
-#'   numerator_col   = "c_jt",
-#'   denominator_col = "n_jt",
-#'   indicator_col   = "indicator",
-#'   subgroup_col    = "subgroup"
+#'   published,
+#'   by = "year",
+#'   numerator_col = "c_jt_frpm"
 #' )
-#' head(report)
-#'
+#' report[c("year", "n_rows", "n_tier1", "n_tier2", "n_tier3")]
 #' @family audit
 #' @export
 sm_suppression_report <- function(
@@ -185,7 +196,7 @@ sm_suppression_report <- function(
   indicator_col = NULL,
   subgroup_col = NULL,
   suppression_col = NULL,
-  suppression_flag_value = "",
+  suppression_flag_value = NULL,
   suppression_when = NULL,
   min_n = 10L,
   accountability_n = 30L
@@ -195,6 +206,7 @@ sm_suppression_report <- function(
   .sm_validate_min_n(min_n)
   .sm_validate_accountability_n(accountability_n)
   by <- .sm_validate_suppression_report_by(by)
+  .sm_validate_suppression_flag_value(suppression_flag_value)
 
   normalized <- .sm_suppression_report_normalize(
     data = x,
@@ -204,7 +216,8 @@ sm_suppression_report <- function(
     indicator_col = indicator_col,
     subgroup_col = subgroup_col,
     suppression_col = suppression_col,
-    suppression_flag_value = suppression_flag_value
+    suppression_flag_value = suppression_flag_value,
+    decode_flag = .sm_needs_publisher_flag(suppression_when) || "suppression_flag" %in% by
   )
   .sm_validate_suppression_report_by_columns(by, normalized)
 
@@ -237,7 +250,8 @@ sm_suppression_report <- function(
   indicator_col,
   subgroup_col,
   suppression_col,
-  suppression_flag_value
+  suppression_flag_value,
+  decode_flag = TRUE
 ) {
   mapped <- .sm_aggregate_apply_column_mapping(
     data = data,
@@ -251,7 +265,7 @@ sm_suppression_report <- function(
   if (!"indicator" %in% names(mapped) &&
       all(c("c_jt", "n_jt") %in% names(mapped)) &&
       !any(grepl("^c_jt_", names(mapped)))) {
-    mapped$indicator <- "aggregate"
+    mapped$indicator <- rep("aggregate", nrow(mapped))
   }
   form <- .sm_detect_aggregate_form(mapped)
   out <- if (identical(form, "long")) {
@@ -259,13 +273,14 @@ sm_suppression_report <- function(
   } else {
     .sm_aggregate_normalize_wide(mapped, indicators = NULL)
   }
+  .sm_validate_observed_counts(out)
   out <- .sm_suppression_report_preserve_columns(mapped, out)
   has_publisher_flag <- "suppression_flag" %in% names(mapped)
   out$suppression_flag <- .sm_aggregate_suppression_flag(
     mapped = mapped,
-    form = form,
     out = out,
-    suppression_flag_value = suppression_flag_value
+    suppression_flag_value = suppression_flag_value,
+    decode_flag = decode_flag
   )
   out$denominator_observed <- !is.na(out$n_jt)
   attr(out, "has_publisher_flag") <- has_publisher_flag
@@ -273,6 +288,13 @@ sm_suppression_report <- function(
 }
 
 .sm_suppression_report_preserve_columns <- function(mapped, out) {
+  # Normalization sorts and expands rows. Retain the publisher's levels
+  # when an explicit factor, rather than a generated label, defines a key.
+  for (column in c("indicator", "subgroup")) {
+    if (is.factor(mapped[[column]])) {
+      out[[column]] <- mapped[[column]][out$.aggregate_input_row]
+    }
+  }
   keep <- setdiff(
     names(mapped),
     c("site_id", "year", "indicator", "subgroup", "c_jt", "n_jt", "suppression_flag")
@@ -366,25 +388,47 @@ sm_suppression_report <- function(
         upper_bound_requires_acknowledgement = sensitivity_requires_acknowledgement,
         stringsAsFactors = FALSE
     )
-    rows[[i]] <- if (length(by) > 0L) {
-      cbind(group[1, by, drop = FALSE], stats)
-    } else {
-      stats
-    }
+    rows[[i]] <- stats
   }
-  tibble::as_tibble(do.call(rbind, rows))
+  out <- do.call(rbind, rows)
+  if (length(by) > 0L) {
+    # Binding one-row factors can turn missing codes into a declared NA
+    # level. Slice all keys together to preserve both kinds of missingness.
+    first <- vapply(groups, function(idx) idx[[1L]], integer(1L))
+    out <- cbind(x[first, by, drop = FALSE], out)
+  }
+  tibble::as_tibble(out)
 }
 
 .sm_report_groups <- function(x, by) {
   if (length(by) == 0L) {
     return(list(seq_len(nrow(x))))
   }
-  key_data <- x[by]
-  key <- do.call(
-    paste,
-    c(lapply(key_data, function(col) ifelse(is.na(col), "<NA>", as.character(col))), sep = "\r")
-  )
-  split(seq_len(nrow(x)), key)
+  .sm_ordered_groups(x[by])
+}
+
+.sm_site_year_groups <- function(x) {
+  # Extract vectors to avoid dispatching a column subset on estimates.
+  .sm_ordered_groups(data.frame(site_id = x$site_id, year = x$year))
+}
+
+.sm_ordered_groups <- function(keys) {
+  # Compare the original typed tuples. Neither delimiters nor printed NA
+  # labels (nor rounded printed doubles) should participate in equality.
+  groups <- vctrs::vec_group_loc(keys)
+  groups$loc[.sm_order_group_keys(groups$key)]
+}
+
+.sm_order_group_keys <- function(keys) {
+  # Assign byte-order ranks only for character labels. Factor levels, numeric
+  # precision and other typed keys retain their own ordering; NA sorts last.
+  for (i in seq_along(keys)) {
+    if (is.character(keys[[i]])) {
+      labels <- enc2utf8(keys[[i]])
+      keys[[i]] <- match(labels, sort(unique(labels), method = "radix"))
+    }
+  }
+  vctrs::vec_order(keys)
 }
 
 .sm_suppression_recommended_action <- function(n_tier1, denominator_observed_on_suppressed) {
@@ -410,6 +454,20 @@ sm_suppression_report <- function(
     flag <- .sm_call_suppression_when(suppression_when, x)
     path <- "user_predicate"
     flag <- .sm_validate_suppression_result(flag, nrow(x), path)
+    # The predicate may replace a publisher rule. It cannot turn a
+    # missing numerator into an observed rate for estimation or reporting.
+    if (any(structural_flag & !flag)) {
+      .sm_abort_argument(
+        "`suppression_when` left a missing numerator with a positive denominator unsuppressed.",
+        class = "sitemix_error_invalid_suppression_when",
+        expected = "TRUE for every missing numerator with a positive denominator",
+        actual = paste(sum(structural_flag & !flag), "unclassified missing numerator(s)"),
+        fix = paste0(
+          "Exclude incomplete records first or account for them in `suppression_when`. ",
+          "For missing counts and publisher flags use `function(C, N, flag) is.na(C) | flag`."
+        )
+      )
+    }
     source <- ifelse(flag, "user_predicate", "none")
   } else if (isTRUE(has_publisher_flag)) {
     publisher_flag <- x$suppression_flag
@@ -519,14 +577,13 @@ sm_suppression_report <- function(
 }
 
 .sm_validate_suppression_flag_value <- function(suppression_flag_value) {
-  if (is.null(suppression_flag_value) ||
-      !is.atomic(suppression_flag_value) ||
-      length(suppression_flag_value) == 0L ||
-      anyNA(suppression_flag_value)) {
+  x <- suppression_flag_value
+  if (is.null(x)) return(invisible(TRUE))
+  if (!is.atomic(x) || !is.null(dim(x)) || length(x) == 0L || anyNA(x)) {
     .sm_abort_argument(
-      "`suppression_flag_value` must contain one or more non-missing values.",
+      "`suppression_flag_value` must be NULL or a non-empty atomic vector without missing values.",
       class = "sitemix_error_invalid_suppression_col",
-      expected = "non-missing scalar or vector",
+      expected = "NULL or a non-missing scalar or vector",
       actual = paste(class(suppression_flag_value), collapse = "/"),
       fix = "Use the publisher value or values that mark Tier-1 suppression."
     )
@@ -535,7 +592,7 @@ sm_suppression_report <- function(
 }
 
 .sm_validate_suppression_flag_col <- function(flag) {
-  if (!(is.logical(flag) || is.character(flag) || is.factor(flag))) {
+  if (!is.null(dim(flag)) || !(is.logical(flag) || is.character(flag) || is.factor(flag))) {
     .sm_abort_argument(
       "`suppression_col` must be logical, character, or factor.",
       class = "sitemix_error_invalid_suppression_col",
@@ -545,4 +602,50 @@ sm_suppression_report <- function(
     )
   }
   invisible(TRUE)
+}
+
+# Count-only predicates need no publisher marker. Grouping the report by
+# the normalized flag still requires decoding it, regardless of the predicate.
+.sm_needs_publisher_flag <- function(suppression_when) {
+  .sm_validate_suppression_when_arg(suppression_when)
+  is.null(suppression_when) ||
+    any(c("flag", "suppression_flag", "...") %in% names(formals(suppression_when)))
+}
+
+# Publisher flags are separate from missing numerators. A pivot returns the
+# former; estimation and reporting combine both after normalization.
+.sm_publisher_flag <- function(data, suppression_col, suppression_flag_value, decode = TRUE) {
+  .sm_validate_suppression_flag_value(suppression_flag_value)
+  if (is.null(suppression_col)) {
+    if (!"suppression_flag" %in% names(data)) return(rep(FALSE, nrow(data)))
+    suppression_col <- "suppression_flag"
+  }
+  flag <- data[[suppression_col]]
+  .sm_validate_suppression_flag_col(flag)
+  if (!decode) return(rep(FALSE, nrow(data)))
+  if (is.logical(flag)) {
+    if (!is.null(suppression_flag_value) && !isTRUE(suppression_flag_value)) {
+      .sm_abort_argument(
+        "For a logical suppression column, `suppression_flag_value` must be NULL or TRUE.",
+        class = "sitemix_error_invalid_suppression_col",
+        expected = "`suppression_flag_value = NULL` or a single logical TRUE",
+        actual = paste0(typeof(suppression_flag_value), " of length ", length(suppression_flag_value)),
+        fix = paste0(
+          "Recode the column so TRUE means suppressed, then omit `suppression_flag_value`. ",
+          "If TRUE means observed, negate the logical column first."
+        )
+      )
+    }
+    return(!is.na(flag) & flag)
+  }
+  if (is.null(suppression_flag_value)) {
+    .sm_abort_argument(
+      "`suppression_flag_value` is required to interpret a character or factor suppression flag.",
+      class = "sitemix_error_invalid_suppression_col",
+      expected = "one or more publisher suppression markers",
+      actual = "NULL",
+      fix = "Set `suppression_flag_value` to the publisher marker. Use an empty string only for a blank marker."
+    )
+  }
+  !is.na(flag) & as.character(flag) %in% as.character(suppression_flag_value)
 }

@@ -1,222 +1,212 @@
 # sm_vcov class -------------------------------------------------------------
 
-#' Construct or inspect a within-site covariance object
+#' Read or construct a covariance matrix for one site and year
 #'
 #' @encoding UTF-8
 #'
 #' @description
-#' `sm_vcov()` creates a covariance matrix object with its site, year,
-#' indicator order, and calculation method. Estimation functions return
-#' these objects in the \code{V} list-column when \code{vjt = TRUE}.
-#' Use \code{as.matrix()} to extract a matrix, and inspect
-#' \code{vcov_scale} before combining it with estimates or standard errors.
+#' If you called [sm_estimate()] with \code{vjt = TRUE}, the \code{V}
+#' column already contains the covariance objects. For the first row,
+#' use \code{v1 <- est$V[[1L]]} and \code{as.matrix(v1)}. Check
+#' \code{v1$indicator_order} and \code{v1$vcov_scale} before matching
+#' the entries to estimates.
+#'
+#' Use \code{sm_vcov()} when you have a covariance matrix of your own.
+#' It checks the matrix and records how it was calculated.
 #'
 #' @details
-#' An \code{sm_vcov} object is a list containing a matrix and fields
-#' that describe its calculation. The constructor checks dimensions,
-#' symmetry, positive semidefiniteness, and the supplied field values.
-#' \code{format()}, \code{print()}, and \code{as.matrix()} also check
-#' the object, so inconsistent changes to a matrix or its fields can
-#' cause an error when it is used.
+#' In the example, the first two estimates describe eligibility for free
+#' or reduced-price meals and enrollment in SNAP at S001 in 2024. The
+#' matrix lists \code{frpm} first and \code{snap} second. The first
+#' diagonal entry is about 0.01097, the square of the SE for the
+#' proportion eligible. The reported arcsine estimate has a different
+#' SE. Calling \code{as.matrix()} leaves the scale and order unchanged.
 #'
-#' Symmetry, positive semidefiniteness, the multinomial simplex identity,
-#' and numerical rank use separate tolerances. Each accounts for the
-#' matrix's scale and has a small absolute floor. The numerical-rank
-#' tolerance is stricter than the tolerance for positive semidefiniteness.
-#' For multinomial matrices, \code{matrix_rank} instead records the
-#' analytic support rank described below.
+#' For example, to record a variance of 0.01 for one proportion, use
+#' \code{sm_vcov(matrix(0.01, 1, 1), indicator_order = "rate",
+#' family = "binomial", estimate_scale = "none", vcov_scale = "raw")}.
+#' The constructor labels an unnamed matrix. It never rearranges entries
+#' to match a new order.
 #'
-#' For overlapping binary indicators, see
-#' \code{vignette("m3-multivariate-sur-covariance")}; for mutually
-#' exclusive categories, see \code{vignette("m4-multinomial-simplex")}.
-#' The working-independence assumption for published marginals is
-#' explained in \code{vignette("m5-aggregate-engines")}.
+#' The constructor checks dimensions, names, field values, symmetry and
+#' positive semidefiniteness. For multinomial matrices it also checks
+#' that the rows sum to zero. Symmetry, positive semidefiniteness, zero
+#' row sums and numerical rank each have a tolerance that depends on
+#' matrix scale and has a small absolute minimum. The tolerance for
+#' numerical rank is stricter than that for positive semidefiniteness.
+#' \code{format()}, \code{print()} and \code{as.matrix()} repeat these
+#' checks and can fail after an inconsistent edit.
 #'
-#' @param matrix A symmetric positive semidefinite numeric matrix of dimension
-#'   \code{K x K} with \eqn{K \ge 1}{K >= 1}. Rows and columns are
-#'   indexed by \code{indicator_order}.
-#' @param site_id A character or integer site identifier. Defaults to
-#'   \code{NA_character_}.
-#' @param year A single integer year.
-#'   Defaults to \code{NA_integer_}.
-#' @param indicator_order Character row and column order for \code{matrix};
-#'   defaults to \code{colnames(matrix)}.
-#' @param family Character scalar. Estimation family that produced
-#'   the matrix. One of \code{"binomial"}, \code{"multivariate"}, or
-#'   \code{"multinomial"}. Required.
-#' @param vcov_method The calculation method; see \emph{Covariance methods}.
-#'   Character scalar; defaults to \code{NA_character_}, which is valid only
-#'   for \code{family = "binomial"}. Multivariate and multinomial callers
-#'   must supply a compatible method.
-#' @param estimate_scale Character scalar. The row-level
-#'   \code{estimate_scale} of the corresponding estimates.
-#'   One of \code{"none"}, \code{"arcsine"}, \code{"arcsine_anscombe"}, or
-#'   \code{"logit"}; required.
-#' @param vcov_scale Character scalar. The scale of \code{matrix}
-#'   entries; one of \code{"raw"}, \code{"arcsine_delta"},
-#'   \code{"logit_delta"}, or \code{"reference_raw"}. Required.
-#'   \strong{May differ from estimate_scale} under Scenarios B and C;
-#'   see \emph{Covariance scale} below.
-#' @param matrix_boundary_rule A single string recording
-#'   how boundary cells were handled during matrix construction.
-#'   Defaults to \code{"none"}.
-#' @param scalar_correction_rule Character vector of length
-#'   \code{length(indicator_order)}. Per-indicator scalar SE correction rules;
-#'   supported values are listed under \emph{Scalar correction rules}. Defaults to
-#'   \code{rep("none", length(indicator_order))}.
-#' @param psd_repair A single string recording any positive-semidefinite
-#'   repair applied during matrix construction. Defaults to
-#'   \code{"none"}.
-#' @param matrix_rank Integer scalar or \code{NULL} (default
-#'   \code{NULL}). For Scenario C this is the analytic
-#'   simplex rank \code{positive_support - 1}, including when a census makes
-#'   the realized sampling covariance exactly zero. For other families it is
-#'   the numerical matrix rank. When \code{NULL}, the constructor computes the
-#'   family-appropriate value.
-#' @param positive_support Integer scalar. Number of positive
-#'   categories for Scenario C multinomial output and the basis of its
-#'   analytic rank; \code{NA_integer_} otherwise. Defaults to
-#'   \code{NA_integer_}.
-#' @param n_jt A single integer denominator. Defaults to
-#'   \code{NA_integer_}.
-#' @param n_eff A numeric denominator used for transformed standard errors.
-#'   Package estimates record \code{n + 1/2} for Anscombe or \code{n}
-#'   otherwise, unchanged by FPC. This differs from the \code{n + 3/4}
-#'   denominator in the Anscombe point transformation. Defaults to
-#'   \code{NA_real_} for a directly constructed object.
-#' @param population_size Numeric scalar. Fixed site-year population size
-#'   under SRSWOR, or \code{NA_real_} when no finite-population design was
-#'   supplied.
-#' @param sampling_fraction Sampling fraction \code{n / population_size};
-#'   numeric scalar or aligned vector. Missing without an FPC design.
-#' @param fpc_variance_multiplier Numeric scalar or coordinate-aligned vector.
-#'   Conventional SRSWOR variance multiplier
-#'   \code{(N - n) / (N - 1)}, with census value zero.
-#' @param fpc_se_multiplier Numeric scalar or coordinate-aligned vector. Square
-#'   root of the conventional FPC variance multiplier documented above.
-#' @param variance_multiplier_applied Numeric scalar or coordinate-aligned
-#'   vector recording the multiplier actually applied: the conventional FPC
-#'   for plug-in variance or \code{(N - n) / N} for the design-corrected rule.
-#' @param se_multiplier_applied Numeric scalar or coordinate-aligned vector.
-#'   Square root of the applied variance multiplier documented above.
-#' @param sampling_design Character scalar, one of \code{"not_specified"} or
+#' @param matrix A finite, numeric, symmetric positive semidefinite
+#'   matrix with \eqn{K} rows and columns, \eqn{K \ge 1}{K >= 1}.
+#' @param site_id One character or integer site ID, stored as text.
+#'   The default is \code{NA_character_}.
+#' @param year One integer year. The default is \code{NA_integer_}.
+#' @param indicator_order A character vector of \eqn{K} distinct, nonempty
+#'   indicator names in matrix order. Both axes must match this order.
+#'   The default is \code{colnames(matrix)}. If neither axis has names,
+#'   supply the vector explicitly.
+#' @param family Required. Use \code{"binomial"} for a single proportion,
+#'   \code{"multivariate"} for several binary indicators or
+#'   \code{"multinomial"} for mutually exclusive, exhaustive categories.
+#' @param vcov_method Use the default \code{NA_character_} only for
+#'   \code{"binomial"}. For \code{"multivariate"}, choose \code{"sur"}
+#'   or \code{"working_independence"}. For \code{"multinomial"}, use
+#'   \code{"multinomial"}. See \emph{Covariance methods}.
+#' @param estimate_scale Required. The scale of the reported point
+#'   estimates, one of \code{"none"}, \code{"arcsine"},
+#'   \code{"arcsine_anscombe"} or \code{"logit"}.
+#' @param vcov_scale Required. The scale of the matrix, one of
+#'   \code{"raw"}, \code{"arcsine_delta"}, \code{"logit_delta"} or
+#'   \code{"reference_raw"}. See \emph{Covariance scale}.
+#' @param matrix_boundary_rule How the calculation treats a proportion
+#'   of zero or one. Use \code{"none"} (default),
+#'   \code{"diagonal_boundary_floor"} or \code{"simplex_preserve"}.
+#' @param scalar_correction_rule One character label for each indicator,
+#'   in \code{indicator_order}. The default is \code{"none"} for every
+#'   indicator. See \emph{Scalar correction rules}.
+#' @param psd_repair Record \code{"none"} (default) or
+#'   \code{"eigen_clip_tol"} if small negative eigenvalues were clipped.
+#'   This argument records a repair already made.
+#' @param matrix_rank One integer or \code{NULL} (default) to compute
+#'   the rank. For multinomial counts use \code{positive_support - 1},
+#'   even for a census. Otherwise use the numerical rank.
+#' @param positive_support For multinomial counts, supply the number
+#'   of categories with positive counts, from 1 to \eqn{K}. Otherwise
+#'   leave the default \code{NA_integer_}.
+#' @param n_jt The common positive integer denominator, or
+#'   \code{NA_integer_} (default) when unavailable or denominators differ.
+#' @param n_eff The positive denominator used for the working SE, or
+#'   \code{NA_real_} (default) if unavailable or it varies. For Anscombe
+#'   the SE uses \code{n + 1/2} and the point estimate uses \code{n + 3/4}.
+#'   Otherwise the package records \code{n}. A finite-population
+#'   correction leaves this field unchanged.
+#' @param population_size The fixed population size \eqn{N} for this site
+#'   and year under simple random sampling without replacement (SRSWOR).
+#'   Supply a positive whole number. Otherwise use \code{NA_real_} (default).
+#' @param sampling_fraction The fraction \eqn{n/N}, one number or one
+#'   per indicator. Each fraction must be positive, at most one and imply
+#'   an integer sample size. Without SRSWOR use \code{NA_real_} (default).
+#' @param fpc_variance_multiplier The conventional finite-population
+#'   multiplier \eqn{q = (N-n)/(N-1)}, zero for a census. Supply one
+#'   value or one per indicator. All four multipliers default to 1
+#'   when the design is unspecified.
+#' @param fpc_se_multiplier Square root of the conventional multiplier,
+#'   one value or one per indicator.
+#' @param variance_multiplier_applied The actual variance multiplier,
+#'   one value or one per indicator. Under SRSWOR use \eqn{q} for the
+#'   plug-in calculation or \eqn{(N-n)/N} for the design correction.
+#' @param se_multiplier_applied Square root of the applied variance
+#'   multiplier, one value or one per indicator.
+#' @param sampling_design Use \code{"not_specified"} (default) or
 #'   \code{"SRSWOR"}.
-#' @param variance_rule Character scalar or aligned vector:
-#'   \code{"plugin"} or \code{"design_corrected"}.
-#' @param diag_contract A single string identifying which scalar variance
-#'   the covariance diagonal matches. See \emph{Diagonal and standard errors}.
+#' @param variance_rule Use \code{"plugin"} (default) or
+#'   \code{"design_corrected"}. Supply one label or one per indicator.
+#' @param diag_contract Which squared SE agrees with the diagonal.
+#'   The default is \code{"not_checked"} for an object constructed
+#'   without corresponding estimate rows. See \emph{Diagonal and standard errors}.
 #'
-#' @return An S3 object of class \code{sm_vcov} with fields
-#'   \code{matrix}, \code{site_id}, \code{year},
-#'   \code{indicator_order}, \code{family}, \code{vcov_method},
-#'   \code{estimate_scale}, \code{vcov_scale},
-#'   \code{matrix_boundary_rule}, \code{scalar_correction_rule},
-#'   \code{psd_repair}, \code{matrix_rank}, \code{positive_support},
-#'   \code{n_jt}, \code{n_eff}, the finite-population fields
-#'   (\code{population_size}, \code{sampling_fraction},
-#'   \code{fpc_variance_multiplier}, \code{fpc_se_multiplier},
-#'   \code{variance_multiplier_applied}, \code{se_multiplier_applied},
-#'   \code{sampling_design}, \code{variance_rule}), and \code{diag_contract}.
+#' @return A list of class \code{sm_vcov}. Each argument has a field of
+#'   the same name. The \code{matrix} field holds the named covariance
+#'   matrix. The remaining fields identify the site, year, indicators,
+#'   scales, calculation, rank and sampling design. \code{as.matrix()}
+#'   returns just the named numeric matrix.
 #'
 #' @section Scalar correction rules:
-#' \itemize{
-#'   \item \code{"none"}: no scalar correction.
-#'   \item \code{"binomial_bc"}: the binomial n-1 correction.
-#'   \item \code{"wilson_boundary_surrogate"}: Wilson boundary uncertainty.
-#'   \item \code{"agresti_coull_boundary_surrogate"}: Agresti--Coull boundary
-#'     uncertainty.
-#' }
+#' The \code{scalar_correction_rule} labels refer to individual standard
+#' errors. Use \code{"none"} for no correction, \code{"binomial_bc"} for
+#' the correction using \eqn{n-1}, and \code{"wilson_boundary_surrogate"}
+#' or \code{"agresti_coull_boundary_surrogate"} for a boundary SE based
+#' on the Wilson or Agresti--Coull calculation.
 #'
 #' @section Covariance scale:
-#' \code{vcov_scale} gives the scale of the stored matrix. In
-#' multivariate student-level and multinomial estimates (Scenarios B and C),
-#' the matrix stays on the raw-proportion scale even when \code{theta_hat}
-#' uses arcsine or logit. Check this field before using \code{matrix} in a
-#' model or combining it with the reported standard errors.
+#' For overlapping indicators with joint counts (B) and for multinomial
+#' categories (C), the matrix describes \code{theta_raw} even if the
+#' reported estimates are on the arcsine or logit scale. For one
+#' proportion (A or D0) and for published margins under working
+#' independence (D1), the matrix describes \code{theta_hat}.
 #'
 #' @section Multivariate student-level covariance (Scenario B):
-#' Let \eqn{Q = \sum_i (y_i - \bar y)(y_i - \bar y)^\top} and
-#' \eqn{q = (N-n)/(N-1)}. Scenario B stores the raw-scale plug-in matrix
-#' \eqn{Q/n^2}; with a fixed SRSWOR population it stores \eqn{qQ/n^2}.
-#' With \code{bias_correction = "binomial_bc"}, the matrix becomes
-#' \eqn{Q/[n(n-1)]}, or \eqn{(N-n)Q/[Nn(n-1)]} under SRSWOR.
-#' Multiplying the matrix by a positive scalar preserves correlations
-#' where they are defined, symmetry, and positive semidefiniteness. A census
-#' gives a zero covariance matrix, whose correlations are undefined.
-#' A constant indicator has zero off-diagonals. Wilson boundary handling is
-#' a positive scalar and diagonal substitute; Agresti--Coull boundary
-#' handling is unavailable when requesting this matrix. Package estimates
-#' are checked for agreement between the matrix and its rows, including
-#' the method, scale, diagonal, denominators, and boundary corrections.
+#' Let \eqn{y_i} be student \eqn{i}'s vector of binary responses and
+#' \eqn{Q = \sum_i (y_i - \bar y)(y_i - \bar y)^\top}. The plug-in
+#' covariance of the proportions is \eqn{Q/n^2}, or \eqn{qQ/n^2} under
+#' SRSWOR. With \code{bias_correction = "binomial_bc"} and \eqn{n>1},
+#' use \eqn{Q/[n(n-1)]} or, under SRSWOR, \eqn{(N-n)Q/[Nn(n-1)]}.
+#' Positive rescaling preserves symmetry, positive semidefiniteness and
+#' correlations wherever defined. A census gives a zero matrix with
+#' undefined correlations.
+#'
+#' A constant indicator has zero covariance with every other indicator.
+#' The Wilson rule can put a positive variance on its diagonal to match
+#' the separate raw SE. That entry uses the conventional finite-population
+#' multiplier even when the other indicators use the design correction.
+#' Agresti--Coull boundary adjustment is unavailable for this matrix.
+#' The package checks the method, scales, diagonal, denominators and
+#' boundary rules against the estimate rows.
 #'
 #' @section Multinomial covariance (Scenario C):
-#' For \eqn{M = \mathrm{diag}(\hat\pi)-\hat\pi\hat\pi^\top}, Scenario C
-#' stores \eqn{M/n} without FPC and \eqn{qM/n} under SRSWOR. With
-#' \code{bias_correction = "binomial_bc"}, the whole matrix is
-#' \eqn{M/(n-1)} without FPC and
-#' \eqn{(N-n)M/[N(n-1)]} under SRSWOR. These rules preserve PSD and
-#' \eqn{V\mathbf 1=0}. If \eqn{S} categories have positive observed count,
-#' \code{matrix_rank} records the analytic simplex support rank \eqn{S-1};
-#' this remains the recorded rank for a census even though its realized
-#' sampling covariance is the zero matrix. The matrix-level
-#' \code{variance_rule} and applied multiplier are uniform over all
-#' coordinates. A zero-support coordinate keeps an exact zero matrix row and
-#' column. The scalar calculation for that category can therefore differ
-#' from the matrix's design-corrected rule. In particular, a positive Wilson
-#' boundary standard error does not replace the zero matrix diagonal.
+#' Let \eqn{\hat\pi} be the vector of category proportions and
+#' \eqn{M = \mathrm{diag}(\hat\pi)-\hat\pi\hat\pi^\top}. The plug-in
+#' matrix is \eqn{M/n}, or \eqn{qM/n} under SRSWOR. With
+#' \code{bias_correction = "binomial_bc"} and \eqn{n>1}, it is
+#' \eqn{M/(n-1)} or, under SRSWOR, \eqn{(N-n)M/[N(n-1)]}. One variance
+#' rule and one multiplier apply to the entire matrix. It remains positive
+#' semidefinite with zero row sums because the proportions sum to one.
+#'
+#' For counts 6, 4 and 0, the last row and column are zero. A positive
+#' Wilson SE for the last category leaves its diagonal at zero. The
+#' scalar and matrix calculations can therefore use different multipliers.
+#' Agresti--Coull boundary adjustment is unavailable for this matrix.
+#' With \eqn{S} positive counts, \code{matrix_rank} records \eqn{S-1},
+#' here 1. At a census the recorded rank still describes the categories
+#' present, even though the sampling covariance matrix is zero.
 #'
 #' @section Diagonal and standard errors:
-#' \code{diag_contract = "row_se_squared"} means the matrix is on the row
-#' estimate scale and its diagonal equals \code{se^2}; this is used by A, D0,
-#' and D1. \code{"row_se_raw_squared"} means a raw-scale B/C matrix agrees
-#' with \code{se_raw^2}. For multinomial boundary surrogates,
-#' the value formed by concatenating \code{"row_se_raw_squared_"} and
-#' \code{"except_boundary_surrogates"} records that the
-#' simplex-preserving matrix deliberately keeps a zero boundary diagonal while
-#' the scalar Wilson surrogate remains positive. \code{"not_checked"} is
-#' reserved for user-constructed objects without a row companion.
+#' Read \code{diag_contract} before comparing diagonal entries with
+#' squared standard errors.
+#' \describe{
+#'   \item{\code{"row_se_squared"}}{Use \code{se^2} in A, D0 and D1.}
+#'   \item{\code{"row_se_raw_squared"}}{Use \code{se_raw^2} in B and C.}
+#'   \item{\code{"row_se_raw_squared_except_boundary_surrogates"}}{
+#'     In C a boundary diagonal stays zero even when the scalar SE is
+#'     positive. The remaining entries agree with \code{se_raw^2}.}
+#'   \item{\code{"not_checked"}}{The object was constructed without
+#'     checking against estimate rows.}
+#' }
 #'
 #' @section Covariance methods:
 #' \describe{
-#'   \item{\code{NA_character_}}{No recorded method; valid only for
-#'     \code{family = "binomial"}.}
-#'   \item{\code{"sur"}}{Scenario B; multivariate SUR-style
-#'     covariance with off-diagonal \eqn{\sigma_{kk'}}{sigma_kk'}
-#'     from joint proportions.}
-#'   \item{\code{"multinomial"}}{Scenario C; simplex covariance
-#'     \eqn{(\mathrm{diag}(\pi) - \pi \pi^\top) / n}{(diag(pi) - pi pi') / n}.}
-#'   \item{\code{"working_independence"}}{Scenario D1;
-#'     working-independence diagonal covariance when cross-marginal
-#'     joints are unidentified.}
+#'   \item{\code{NA_character_}}{A single binomial proportion.}
+#'   \item{\code{"sur"}}{Joint counts give the covariances of binary
+#'     proportions directly. The connection to seemingly unrelated
+#'     regressions (Zellner, 1962) is through equations with only an
+#'     intercept and correlated responses for the same student.}
+#'   \item{\code{"multinomial"}}{The proportions of mutually exclusive
+#'     categories sum to one.}
+#'   \item{\code{"working_independence"}}{Published marginal counts
+#'     alone leave the joint counts unknown. The zeros off the diagonal
+#'     in D1 express the working assumption of independence.}
 #' }
 #'
 #' @section Standard-error methods:
-#' The \code{var_method} column in the estimates records how each
-#' standard error was calculated. It is separate from the matrix's
-#' \code{vcov_method}. Its base values are:
+#' The \code{var_method} column identifies the calculation for each
+#' estimate, while \code{vcov_method} describes the matrix.
 #' \itemize{
-#'   \item Arcsine values: \code{"arcsine_vst"} and
-#'     \code{"arcsine_anscombe"}.
-#'   \item Bias-corrected arcsine: \code{"arcsine_delta_binomial_bc"}.
-#'   \item Logit values: \code{"logit_delta"} and
+#'   \item Arcsine SEs use \code{"arcsine_vst"}, \code{"arcsine_anscombe"}
+#'     or \code{"arcsine_delta_binomial_bc"}.
+#'   \item Logit SEs use \code{"logit_delta"} or
 #'     \code{"logit_delta_binomial_bc"}.
-#'   \item Raw-scale values: \code{"binomial"} and \code{"binomial_bc"}.
-#'   \item Boundary values: \code{"wilson_boundary_surrogate"} and
-#'     \code{"agresti_coull_boundary_surrogate"}.
-#'   \item Suppression values: \code{"suppressed_drop"} and
+#'   \item Proportions use \code{"binomial"} or \code{"binomial_bc"}.
+#'   \item \code{"wilson_boundary_surrogate"} identifies the Wilson SE at zero or one.
+#'   \item \code{"agresti_coull_boundary_surrogate"} identifies the alternative SE.
+#'   \item Suppressed counts use \code{"suppressed_drop"} or
 #'     \code{"suppression_sensitivity"}.
 #' }
-#' Experimental GVF/log-variance smoothing records
-#' \code{" + gvf_smooth_loglinear"} or
-#' \code{" + gvf_smooth_gam"} in the alternative
-#' \code{var_method_smoothed} column; an allowed overwrite may copy
-#' that method label to \code{var_method}. Legacy
-#' \code{" + fh_smooth_*"} labels remain readable. Derivations are documented
-#' in:
-#' \itemize{
-#'   \item \code{vignette("m2-scalar-se-binomial")} for scalar binomial SEs.
-#'   \item \code{vignette("m6-variance-smoothing-theory")} for smoothing.
-#' }
+#' After [sm_smooth_variance()], check \code{var_method_smoothed}.
+#' Its suffix identifies the model, either \code{" + gvf_smooth_loglinear"}
+#' or \code{" + gvf_smooth_gam"}. When
+#' \code{se} is overwritten the label also changes in \code{var_method}.
+#' Older labels ending in \code{" + fh_smooth_*"} remain readable.
 #'
 #' @references
 #' Zellner, A. (1962). An efficient method of estimating seemingly
@@ -226,34 +216,35 @@
 #' \doi{10.1080/01621459.1962.10480664}
 #'
 #' @seealso
+#' [sm_estimate()] to estimate proportions and request a matrix,
+#' [sm_plot_covariance()] to plot it,
+#' [sm_diagnose()] with \code{level = "vcov"} to check it and
+#' [sm_frechet_envelope()] for sensitivity to dependence in D1.
+#'
 #' \itemize{
-#'   \item \code{\link[=sm_estimate]{sm_estimate()}} for the estimator
-#'     that produces \code{V} list-columns of \code{sm_vcov} objects.
-#'   \item \code{\link[=sm_frechet_envelope]{sm_frechet_envelope()}} for
-#'     pairwise intervals and dependence stress scenarios for D1 aggregates.
-#'   \item \code{\link[=sm_diagnose]{sm_diagnose()}} for the
-#'     \code{level = "vcov"} diagnostic.
-#'   \item \code{vignette("m3-multivariate-sur-covariance")}.
-#'   \item \code{vignette("m4-multinomial-simplex")}.
-#'   \item \code{vignette("m7-frechet-envelope-theory")}.
+#'   \item \code{vignette("m2-scalar-se-binomial")} for scalar SEs.
+#'   \item \code{vignette("m3-multivariate-sur-covariance")} for joint counts.
+#'   \item \code{vignette("m4-multinomial-simplex")} for category counts.
+#'   \item \code{vignette("m5-aggregate-engines")} for published counts.
+#'   \item \code{vignette("m6-variance-smoothing-theory")} for smoothing.
+#'   \item \code{vignette("m7-frechet-envelope-theory")} for covariance bounds.
 #' }
 #'
 #' @examples
-#' \dontshow{set.seed(1L)}
-#' data(prek_sim, package = "sitemix")
+#' library(sitemix)
 #' est <- sm_estimate(
 #'   subset(prek_sim, year == 2024),
-#'   family     = "multivariate",
+#'   family = "multivariate",
 #'   indicators = c("frpm", "snap"),
-#'   vjt        = TRUE
+#'   vjt = TRUE
 #' )
-#' v1 <- est$V[[1L]]
-#' class(v1)
-#' v1$vcov_scale
-#' v1$vcov_method
-#' dim(v1$matrix)
-#' as.matrix(v1)
 #'
+#' # The covariance matrix of the two proportions at S001
+#' v <- est$V[[1]]
+#' v
+#'
+#' # The numbers alone, with the indicators as row and column names
+#' as.matrix(v)
 #' @family covariance
 #' @export
 sm_vcov <- function(

@@ -5,185 +5,206 @@
 
 <!-- badges: start -->
 
-[![Lifecycle:
-experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html)
 [![License:
 MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 <!-- badges: end -->
 
-`sitemix` estimates proportions and their sampling uncertainty for sites
-and groups over time. Give it student records, sufficient counts, or
-published aggregates. It returns a `sitemix_estimates` tibble with point
-estimates, standard errors, information about the calculation, and
-optional covariance matrices.
+What proportion of students at each school are eligible for free or
+reduced-price meals? If we compare that rate with enrollment in another
+program, how precisely can we estimate the difference?
+
+`sitemix` estimates proportions and standard errors (SEs) for sites and
+groups over time. You can start with individual records, a table of
+counts, or a published report. Its plots show each proportion beside its
+SE. To estimate the covariance between two rates at a school, it matters
+whether we know how many students met both conditions.
 
 ## Installation
 
-Install from the package’s GitHub repository:
+sitemix requires R 4.1.0 or later. Install it from GitHub:
 
 ``` r
 # install.packages("pak")
 pak::pak("joonho112/sitemix")
 ```
 
-The package requires R 4.1.0 or later. GAM variance smoothing also
-requires the optional `mgcv` package.
+To draw the plots, install ggplot2 as well. The example below also uses
+dplyr. The estimation functions work without either package.
+
+``` r
+install.packages(c("ggplot2", "dplyr"))
+```
+
+Only the optional generalized additive model for smoothing variances
+requires `mgcv`.
+
+To reproduce the SoftwareX article, use the separate [0.3.1
+archive](https://github.com/joonho112/sitemix/tree/0c8c22ce92850de9bc889b4f3e5295e4ed163dd7/paper).
 
 ## Estimate a proportion at each site
 
-This example uses `prek_sim`, a fully simulated pre-kindergarten panel.
-It contains no real children or programs. Select the 2024 records and
-estimate the proportion receiving free and reduced-price meals (FRPM):
+The simulated `prek_sim` data describe 50 pre-kindergarten sites over
+five years. We select 2024 and estimate the proportion of students at
+each site who were eligible for free or reduced-price meals (FRPM). The
+records tell us who qualified. They do not tell us who received meals.
 
 ``` r
 library(sitemix)
-data(prek_sim, package = "sitemix")
+library(dplyr)
+
+est <- prek_sim |>
+  filter(year == 2024) |>
+  sm_estimate(family = "binomial", indicator = "frpm")
+
+sites <- c("S001", "S031", "S037")
 ```
 
 ``` r
-est <- sm_estimate(
-  subset(prek_sim, year == 2024),
-  family    = "binomial",
-  indicator = "frpm"
-)
-print(
-  as.data.frame(est[
-    1:5,
-    c("site_id", "n", "theta_raw", "se_raw", "theta_hat", "se", "estimate_scale")
-  ]),
-  row.names = FALSE
-)
-#>  site_id  n theta_raw    se_raw theta_hat        se estimate_scale
-#>     S001  9 0.1111111 0.1047566 0.3398369 0.1666667        arcsine
-#>     S002 10 0.8000000 0.1264911 1.1071487 0.1581139        arcsine
-#>     S003  8 0.5000000 0.1767767 0.7853982 0.1767767        arcsine
-#>     S004 14 0.4285714 0.1322600 0.7137244 0.1336306        arcsine
-#>     S005  8 0.8750000 0.1169268 1.2094292 0.1767767        arcsine
+sm_plot_estimates(est, site_id = sites)
 ```
 
-There are 50 rows, one per site for this year and indicator. `n` counts
-students with non-missing FRPM status. `theta_raw` is the observed
-proportion and `se_raw` is its raw-scale standard error.
+<img src="man/figures/README-plot-1.png" alt="Dot plot with one row for each of three sites. S001 with 9 students has an estimate of 11.1% and a standard error of 10.5 percentage points. S031 with 12 students and S037 with 36 students both have an estimate of 58.3%. Their standard errors are 14.2 and 8.2 percentage points." width="100%" />
 
-By default, `theta_hat = asin(sqrt(theta_raw))` and `se` is a working
-standard error on that arcsine scale, recorded in `estimate_scale`. Use
-`theta_raw` to report proportions; keep each point estimate with the
-standard error on the same scale. Use `vst = "none"` when you want
-`theta_hat` and `se` on the raw scale too.
-
-Check the estimates before using them in another analysis:
+The same percentage of students was eligible at S031 and at S037. With
+36 students instead of 12, the SE at S037 is smaller: 8.2 percentage
+points instead of 14.2. The numbers in the plot come from two columns of
+`est`, `theta_raw` and `se_raw`, multiplied by 100.
 
 ``` r
-checks <- sm_diagnose(est, verbose = FALSE)
-print(
-  as.data.frame(checks[c(
-    "scalar_uncertainty_finite", "scalar_se_positive", "indicator_scale_consistent"
-  )]),
-  row.names = FALSE
-)
-#>  scalar_uncertainty_finite scalar_se_positive indicator_scale_consistent
-#>                       TRUE               TRUE                       TRUE
+est |>
+  filter(site_id %in% sites) |>
+  select(site_id, n, theta_raw, se_raw)
+#> # A tibble: 3 × 4
+#>   site_id     n theta_raw se_raw
+#>   <chr>   <int>     <dbl>  <dbl>
+#> 1 S001        9     0.111 0.105 
+#> 2 S031       12     0.583 0.142 
+#> 3 S037       36     0.583 0.0822
 ```
 
-These checks are true for this example. Inspect sample-size and boundary
-flags for your own data. A zero sampling SE can be correct for a census,
-so row selection also depends on the analysis you plan to fit. See
-[Getting started with site-level
-proportions](https://joonho112.github.io/sitemix/articles/a1-getting-started.html)
-for the full walkthrough.
+At S001, one of nine students was eligible, or **11.1%**, with an SE of
+**10.5 percentage points**. Here we are interested in the probability of
+eligibility among students the site serves. The SE treats the nine
+outcomes as independent with a common probability. If these nine
+students make up the entire roster of interest, we already know the
+proportion for that roster. Adding `fpc = 9L` in a call for S001 alone
+gives a sampling SE of zero.
+
+The result also has a second pair of columns, `theta_hat` and `se`. By
+default they are on the arcsine square-root scale and not in percentage
+points. The [first
+analysis](https://joonho112.github.io/sitemix/articles/a1-getting-started.html)
+explains both pairs and plots all 50 sites. To see how the SEs depend on
+the number of students, use `sm_plot_se(est)`. `sm_diagnose(est)` counts
+the estimates that come from fewer than 10 or fewer than 30 students.
 
 ## Choose the input and indicator structure
 
-Use `sm_estimate()` for student rows, `sm_estimate_from_counts()` for
-sufficient counts, and `sm_estimate_from_aggregates()` for published
-aggregates. The wrappers set the input path for you. The direct
-`from_counts`, `from_aggregates`, and `vjt` arguments remain supported.
+| What do you have? | Where to start |
+|:---|:---|
+| One row per student | `sm_estimate()` uses the records to count students and identify overlap. |
+| All the counts needed for the analysis | `sm_estimate_from_counts()` uses counts by site and year. For overlapping indicators, supply each marginal and each pair count. For categories, supply every category count. |
+| Published numerators and denominators | `sm_estimate_from_aggregates()` accepts one binary rate (D0) or several marginal rates (D1). If the source gives percentages, [compute the counts first](https://joonho112.github.io/sitemix/articles/a5-published-aggregates.html#what-if-the-table-gives-percentages). |
 
-Choose `family = "binomial"` for one binary indicator, `"multivariate"`
-for overlapping binary indicators, or `"multinomial"` for mutually
-exclusive categories. Sufficient multivariate counts need the marginal
-and pairwise counts; multinomial counts need all categories. Set
-`vjt = TRUE` to request within-site covariance. For sufficient
-multivariate counts, covariance is supported for at most three
-indicators; student-level input also supports larger sets. Its
-`vcov_scale` can differ from the reported scalar scale, so inspect it
-before using `V`.
+The [input
+examples](https://joonho112.github.io/sitemix/articles/a2-input-formats.html)
+show how to arrange each table. The two wrappers set the input type. If
+you call `sm_estimate()` directly, you can also use `from_counts` or
+`from_aggregates`.
 
-The aggregate wrapper supports a single binary indicator (D0) or
-multiple binary marginals (D1). It rejects `family = "multinomial"`.
-Published D1 marginals do not identify cross-indicator dependence: the
-returned diagonal covariance uses a working-independence assumption.
+For one binary indicator, use `family = "binomial"`. For several, ask
+whether one student can count toward more than one numerator.
 
-Across supported inputs, `anscombe = TRUE` requires `vst = "arcsine"`.
-The package estimates binary and count-based categorical proportions; it
-does not summarize arbitrary continuous outcomes. The [function
-reference](https://joonho112.github.io/sitemix/reference/index.html)
-describes each input’s additional conditions.
+- **Overlapping indicators.** A student can qualify for meals and be
+  enrolled in SNAP. Use `family = "multivariate"` and supply
+  `indicators = c("frpm", "snap")`. Set `vjt = TRUE` to obtain a
+  covariance matrix for each site and year. With sufficient counts you
+  can request these matrices for up to three indicators. With student
+  records you can use more.
+- **Mutually exclusive categories.** If each student belongs to exactly
+  one category, use `family = "multinomial"` with records or category
+  counts. The published aggregate wrapper does not accept this family.
+
+For a joint analysis, match the scale of the estimates to `vcov_scale`
+in the matrix. The [worked
+comparison](https://joonho112.github.io/sitemix/articles/a4-multivariate-multinomial.html)
+illustrates why the two scales can differ. If you request
+`anscombe = TRUE`, use `vst = "arcsine"`. For other options see the
+[function
+reference](https://joonho112.github.io/sitemix/reference/index.html).
 
 ## Where to read next
 
-- [Choosing an input
-  format](https://joonho112.github.io/sitemix/articles/a2-input-formats.html)
-  explains student records, sufficient counts, and publisher files.
-- [Checking estimates and handling suppressed
-  data](https://joonho112.github.io/sitemix/articles/a6-diagnostics-and-suppression.html)
-  explains diagnostics, reporting flags, and suppression summaries.
-- [Using estimates and covariance matrices in further
-  analyses](https://joonho112.github.io/sitemix/articles/a8-downstream-workflows.html)
-  shows how to select and save compatible estimates and uncertainty.
+- With [published
+  counts](https://joonho112.github.io/sitemix/articles/a5-published-aggregates.html),
+  check the original rows for suppression before reshaping subgroups.
+  The [diagnostic
+  examples](https://joonho112.github.io/sitemix/articles/a6-diagnostics-and-suppression.html)
+  distinguish a published denominator from an upper limit.
+- With only marginal counts, we generally cannot recover the covariance.
+  For D1, a zero off the diagonal of `V` records the assumption of
+  working independence. In the [sensitivity
+  example](https://joonho112.github.io/sitemix/articles/a7-variance-smoothing-and-frechet.html),
+  `sm_frechet_envelope()` varies the unknown overlap. It gives formal
+  bounds for each pair on the proportion scale if all counts describe
+  the same independently sampled students, with one denominator and
+  without `fpc`, `bias_correction` or `anscombe` (D1a). Adjusted
+  matrices describe scenarios. Neither calculation accepts suppressed
+  rows.
+- To see how a trend across sites would change the SEs,
+  `sm_smooth_variance()` adds alternative SEs by default. The method is
+  experimental. The [simulation
+  study](https://joonho112.github.io/sitemix/articles/m6-variance-smoothing-theory.html)
+  describes when the comparison can be misleading.
+- To [estimate a
+  difference](https://joonho112.github.io/sitemix/articles/a8-downstream-workflows.html),
+  use the two proportions and their covariance. The [case
+  study](https://joonho112.github.io/sitemix/articles/a9-case-study-end-to-end.html)
+  shows how to report an analysis.
 
 The [article
-index](https://joonho112.github.io/sitemix/articles/index.html) includes
-the remaining examples and the statistical methods behind them.
+index](https://joonho112.github.io/sitemix/articles/index.html) lists
+the remaining examples and derivations.
 
-Optional [variance smoothing and Fréchet sensitivity
-analysis](https://joonho112.github.io/sitemix/articles/a7-variance-smoothing-and-frechet.html)
-serve different purposes. `sm_smooth_variance()` fits alternative SEs;
-it is experimental, adds columns by default, and does not guarantee an
-improvement. `sm_frechet_envelope()` returns formal raw pairwise
-intervals only under its D1a conditions and labels projected matrices as
-stress scenarios. Suppression-sensitivity rows remain hypothetical
-scenarios; they cannot enter ordinary covariance or Fréchet
-calculations.
+## Changes since version 0.3.1
 
-## Migrating to v0.3.0
+Some calls in version 0.3.1 could return an incorrect estimate without
+an error. If you used that version, see which analyses to revisit in the
+[release notes](https://joonho112.github.io/sitemix/news/index.html).
+Recompute the affected estimates from the original records or counts.
+The same page explains how to move from each earlier version.
 
-| v0.2.0 | v0.3.0 |
-|:---|:---|
-| `alprek_subset` | Renamed to `prek_sim`, a fully simulated panel generated from design constants in `inst/scripts/build-prek-sim.R` |
-| `alprek_subset.csv`, `alprek_subset_counts.rds` | `prek_sim.csv`, `prek_sim_counts.rds` in `inst/extdata/` |
-| `alprek_subset_provenance.txt` | `prek_sim_design.txt`, describing how the simulated data are generated |
+## Software and paper citations
 
-## Migrating to v0.2.0
+Run `citation("sitemix")` to cite the version you used and the article
+describing the methods. For BibTeX use `toBibtex(citation("sitemix"))`.
 
-| v0.1 | v0.2.0 |
-|:---|:---|
-| Optional `ebrecipe` dependency | Removed; no replacement consumer package is required |
-| `as_eb_input()` | Retired; select IDs, estimates and matching SEs, calculation details, and validated grouped `V` directly |
-| `sitemix_role = "eb_handoff"` | Replaced by `sitemix_role = "summary_uncertainty"` |
-| Adapter-readiness diagnostics | Replaced by checks on estimates, covariance, scales, suppression, and sensitivity |
+Lee, J. (2026). *sitemix: Proportions and Sampling Uncertainty for Sites
+and Groups*. R package version 1.0.0.
+<https://joonho112.github.io/sitemix/>
 
-Prepare any model-specific conversion in the project that fits the
-model.
+Lee, J., & Hooper, A. (2026). sitemix: An R package for site- and
+group-level proportions and uncertainty from individual records and
+aggregate counts. *SoftwareX*, *36*, 103131.
+[doi:10.1016/j.softx.2026.103131](https://doi.org/10.1016/j.softx.2026.103131).
 
-## Status
-
-`sitemix` 0.3.1 contains the correctness fixes described in `NEWS.md`.
-See the GitHub repository for public release availability. API names and
-behavior may evolve before v1.0. See the [release
-notes](https://joonho112.github.io/sitemix/news/index.html) for
-migration details and the complete change history.
+The [archived 0.3.1
+analysis](https://github.com/joonho112/sitemix/tree/0c8c22ce92850de9bc889b4f3e5295e4ed163dd7/paper)
+includes the code and data for the article. Follow its README in a
+separate copy. Its script installs the archived version and writes
+results. The [paper directory on the public
+branch](https://github.com/joonho112/sitemix/tree/main/paper) can change
+over time.
 
 ## License
 
-MIT © 2026 JoonHo Lee. See the [license
-text](https://joonho112.github.io/sitemix/LICENSE-text.html).
-
-## Citation
-
-Run `citation("sitemix")` in R for the package citation. A BibTeX record
-is also available at `vignettes/references.bib` under the key
-`lee_2026_sitemix`.
+The package code is distributed under the MIT license © 2026 JoonHo Lee.
+See the [license
+text](https://joonho112.github.io/sitemix/LICENSE-text.html). The APA
+Style 7th edition file by Brenton M. Wiernik and Andrew Dunning, from
+the [Citation Style Language project](https://citationstyles.org/), is
+distributed under [CC BY-SA
+3.0](https://creativecommons.org/licenses/by-sa/3.0/).
 
 ## Maintainer
 

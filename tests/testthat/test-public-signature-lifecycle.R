@@ -8,6 +8,9 @@ public_lifecycle_table <- function() {
   )
 }
 
+# Functions kept from version 0.2 and those added in version 1.0.
+public_active_status <- c("stable_v0.2", "stable_v1.0")
+
 public_default_fingerprint <- function(value, formal_name) {
   if (identical(formal_name, "...")) {
     return("<ellipsis>")
@@ -46,13 +49,16 @@ public_student_fixture <- function() {
   )
 }
 
-test_that("the v0.2 public signature and defaults match the lifecycle matrix", {
+test_that("public signatures and defaults match the lifecycle matrix", {
   lifecycle <- public_lifecycle_table()
-  active <- lifecycle[lifecycle$surface_status == "stable_v0.2", , drop = FALSE]
+  active <- lifecycle[lifecycle$surface_status %in% public_active_status, , drop = FALSE]
   exports <- sort(getNamespaceExports("sitemix"))
 
   expect_setequal(active$entrypoint, exports)
-  expect_equal(nrow(active), 10L)
+  expect_identical(
+    table(factor(active$surface_status, public_active_status)),
+    table(factor(rep(public_active_status, c(10L, 6L)), public_active_status))
+  )
   expect_equal(anyDuplicated(lifecycle$entrypoint), 0L)
 
   for (i in seq_len(nrow(active))) {
@@ -75,7 +81,7 @@ test_that("the v0.2 public signature and defaults match the lifecycle matrix", {
 
 test_that("the lifecycle matrix has no current deprecation or warning schedule", {
   lifecycle <- public_lifecycle_table()
-  active <- lifecycle[lifecycle$surface_status == "stable_v0.2", , drop = FALSE]
+  active <- lifecycle[lifecycle$surface_status %in% public_active_status, , drop = FALSE]
   retired <- lifecycle[lifecycle$surface_status == "retired_v0.2", , drop = FALSE]
 
   expect_true(all(active$deprecated_formals == "none"))
@@ -305,4 +311,18 @@ test_that("valid legacy direct and wrapper call shapes remain identical", {
 
   expect_identical(direct_counts, wrapper_counts)
   expect_identical(direct_aggregate, wrapper_aggregate)
+})
+
+test_that("inactive suppression markers must still be NULL or a nonempty atomic vector without NA", {
+  students <- public_student_fixture()
+  counts <- data.frame(site_id = "S1", year = 2024L, n_jt = 4L, c_jt_y = 2L)
+  for (run in list(
+    function(v) sm_estimate(students, "binomial", "y", suppression_flag_value = v),
+    function(v) sm_estimate_from_counts(counts, "binomial", "y", suppression_flag_value = v)
+  )) {
+    expect_identical(run(NULL), run(c("", "*")))
+    for (value in list(NA_character_, c("X", NA), character(), list("S"), matrix("S"))) {
+      expect_error(run(value), "suppression_flag_value", class = "sitemix_error_invalid_suppression_col")
+    }
+  }
 })

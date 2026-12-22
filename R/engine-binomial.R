@@ -14,12 +14,14 @@
   from_counts = FALSE,
   na_action = "drop_rows",
   description = NULL,
-  accountability_n = 30L
+  accountability_n = 30L,
+  indicators = NULL
 ) {
   .sm_validate_arguments(
     data = data,
     family = "binomial",
     indicator = indicator,
+    indicators = indicators,
     id_cols = id_cols,
     vst = vst,
     boundary_method = boundary_method,
@@ -105,12 +107,14 @@
     rows[[i]] <- row
   }
 
-  .sm_bind_sitemix_rows(
+  out <- .sm_bind_sitemix_rows(
     rows,
     description = description,
     family = "binomial",
     sitemix_role = "summary_uncertainty"
   )
+  attr(out, "student_counts") <- attr(counts, "student_counts", exact = TRUE)
+  .sm_record_design(out, fpc, bias_correction, anscombe, boundary_method)
 }
 
 .sm_validate_binomial_boundary_vcov <- function(

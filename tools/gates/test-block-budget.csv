@@ -1,0 +1,694 @@
+suite,file,test,full,no_dplyr,no_mgcv,neither
+package,test-accountability-n.R,accountability_n defaults to 30L on the public signature,4,4,4,4
+package,test-accountability-n.R,accountability_n appears in .sm_validate_arguments signature with default 30L,2,2,2,2
+package,test-accountability-n.R,the new error class is registered as an argument-branch leaf,3,3,3,3
+package,test-accountability-n.R,.sm_validate_accountability_n accepts positive integer scalars,5,5,5,5
+package,test-accountability-n.R,.sm_validate_accountability_n rejects NA / negative / zero,6,6,6,6
+package,test-accountability-n.R,.sm_validate_accountability_n rejects non-integer and non-numeric,5,5,5,5
+package,test-accountability-n.R,.sm_validate_accountability_n rejects non-scalar vectors and non-finite,5,5,5,5
+package,test-accountability-n.R,the validator's error message names the actual offending value,2,2,2,2
+package,test-accountability-n.R,sm_estimate default accountability_n=30L flags small site-years (binomial),4,4,4,4
+package,test-accountability-n.R,sm_estimate custom accountability_n flows through (binomial),4,4,4,4
+package,test-accountability-n.R,sm_estimate custom accountability_n flows through (multivariate),3,3,3,3
+package,test-accountability-n.R,sm_estimate custom accountability_n flows through (multinomial),3,3,3,3
+package,test-accountability-n.R,sm_estimate_from_counts wrapper accepts and forwards accountability_n,3,3,3,3
+package,test-accountability-n.R,sm_estimate aborts with the leaf class on invalid accountability_n,6,6,6,6
+package,test-accountability-n.R,sm_estimate_from_counts aborts with the leaf class on invalid accountability_n,3,3,3,3
+package,test-accountability-n.R,invalid accountability_n fails before engine work (fail-fast),4,4,4,4
+package,test-aggregate-d0.R,aggregate D0 equals Scenario A from-counts for complete rows,6,6,6,6
+package,test-aggregate-d0.R,aggregate D0 preserves scalar options from Scenario A,41,41,41,41
+package,test-aggregate-d0.R,aggregate D0 Anscombe boundary rows match from-counts exactly,50,50,50,50
+package,test-aggregate-d0.R,aggregate D0 accepts mapped publisher-style columns,2,2,2,2
+package,test-aggregate-d0.R,aggregate D0 creates a long-form key from a scalar indicator,4,4,4,4
+package,test-aggregate-d0.R,aggregate D0 rejects D1 inputs,3,3,3,3
+package,test-aggregate-d0.R,aggregate D0 does not leak internal aggregate metadata columns,4,4,4,4
+package,test-aggregate-d0.R,replacing several published labels warns once and retains all rows,9,9,9,9
+package,test-aggregate-d0.R,D0 selects an exact wide suffix and labels only long rows,38,38,38,38
+package,test-aggregate-d1.R,aggregate D1 long input emits multivariate marginal rows,14,14,14,14
+package,test-aggregate-d1.R,aggregate D1 wide D1a emits repeated working-independence V,18,18,18,18
+package,test-aggregate-d1.R,aggregate D1 wide D1a handles K >= 3 working-independence V,10,10,10,10
+package,test-aggregate-d1.R,aggregate D1 wide D1b records heterogeneous-denominator metadata,8,8,8,8
+package,test-aggregate-d1.R,aggregate D1 V follows the declared estimate scale,3,3,3,3
+package,test-aggregate-d1.R,aggregate D1 direct dispatch and wrapper are equivalent,7,7,7,7
+package,test-aggregate-d1.R,aggregate D1 rejects D0/D1 dispatch mismatches,3,3,3,3
+package,test-aggregate-d1.R,aggregate D1 suppression modes mirror the D0 covariance contract,9,9,9,9
+package,test-aggregate-d1.R,public D1 path rejects framing suppression FPC and scale conflicts,13,13,13,13
+package,test-aggregate-d1.R,D1 enforces the correction exclusions on boundary and interior rows,6,6,6,6
+package,test-aggregate-d1.R,aggregate estimates and covariance diagnostics use typed site-year keys,13,13,13,13
+package,test-aggregate-d1.R,automatic aggregate labels use UTF-8 bytes or observed factor levels,11,11,11,11
+package,test-aggregate-state-machine.R,aggregate auto dispatch follows the D0/D1 shape truth table,12,12,12,12
+package,test-aggregate-state-machine.R,sampling provenance and denominator pattern are independent facts,10,10,10,10
+package,test-aggregate-state-machine.R,D1 requires one complete ordered indicator set,6,6,6,6
+package,test-aggregate-state-machine.R,explicit order and subgroup-as-indicator framing are deterministic,7,7,7,7
+package,test-aggregate-state-machine.R,sampling_relation rejects denominator-derived pseudo-provenance,1,1,1,1
+package,test-aggregate-state-machine.R,wide and long reports retain subgroup rows and their denominators,15,15,15,15
+package,test-aggregate-state-machine.R,direct D0 and D1 reject unpivoted groups in either layout,22,22,22,22
+package,test-aggregate-state-machine.R,framing is resolved before suppression or duplicate handling,2,2,2,2
+package,test-aggregate-state-machine.R,duplicate checking compares complete aggregate keys,3,3,3,3
+package,test-aggregate-suppression-modes.R,suppression drop retains descriptive suppressed rows,13,13,13,13
+package,test-aggregate-suppression-modes.R,CA-style mixed Tier 1/2/3 subgroup aggregate mini-pipeline is stable,25,25,25,25
+package,test-aggregate-suppression-modes.R,suppression upper_bound separates observed-denominator variance sensitivity,9,9,9,9
+package,test-aggregate-suppression-modes.R,hidden denominator upper_bound records no numeric variance claim,10,10,10,10
+package,test-aggregate-suppression-modes.R,suppressed_theta_hat is validated before upper-bound estimation,4,4,4,4
+package,test-aggregate-suppression-modes.R,suppression drop and upper_bound sensitivity both reject ordinary V,2,2,2,2
+package,test-aggregate-suppression-modes.R,direct-column consumers explicitly filter suppressed-drop rows,4,4,4,4
+package,test-aggregate-suppression-modes.R,upper-bound sensitivity rows remain explicit in direct columns,7,7,7,7
+package,test-aggregate-suppression-modes.R,all suppressed-drop outputs report no scalar uncertainty,3,3,3,3
+package,test-aggregate-validators.R,canonical long aggregate input normalizes with metadata,10,10,10,10
+package,test-aggregate-validators.R,mapped long aggregate columns preserve subgroup and suppression flags,4,4,4,4
+package,test-aggregate-validators.R,wide aggregate input normalizes common and per-indicator denominators,9,9,9,9
+package,test-aggregate-validators.R,wide suppression flags align after pivot sorting,2,2,2,2
+package,test-aggregate-validators.R,aggregate dispatch rejects ambiguous long and wide shapes,12,12,12,12
+package,test-aggregate-validators.R,aggregate validators reject bad schema and duplicate keys,4,4,4,4
+package,test-aggregate-validators.R,aggregate row invariants reject impossible count pairs,4,4,4,4
+package,test-aggregate-validators.R,hidden-denominator aggregate branch requires explicit flag and bound,6,6,6,6
+package,test-aggregate-validators.R,aggregate case resolution enforces D0 and D1 cardinality,2,2,2,2
+package,test-aggregate-validators.R,public aggregate path reports mapped and identity schema failures,8,8,8,8
+package,test-aggregate-validators.R,public aggregate path reports year indicator and required-column failures,16,16,16,16
+package,test-aggregate-validators.R,public wide aggregate path validates indicator and denominator schema,25,25,25,25
+package,test-aggregate-validators.R,ambiguous wide count roles are rejected independently of order,57,57,57,57
+package,test-aggregate-validators.R,a wide label containing an underscore is valid without both margins,4,4,4,4
+package,test-aggregate-validators.R,"aggregate mapping uses unmodified sources for swaps, cycles and aliases",110,110,110,110
+package,test-aggregate-validators.R,moved counts lose implicit roles but ordinary aliases remain report keys,3,3,3,3
+package,test-aggregate-validators.R,mapped common denominators do not trigger long or per-indicator dispatch,8,8,8,8
+package,test-aggregate-validators.R,suppression report requires scalar mapping names,16,16,16,16
+package,test-aggregate-validators.R,aggregate estimates and reports separate representation errors from row contradictions,188,188,188,188
+package,test-aggregate-validators.R,hidden denominator bounds must be scalars even when unused,4,4,4,4
+package,test-aggregate-validators.R,"invalid threshold objects produce concise, typed diagnostics",15,15,15,15
+package,test-aggregation.R,binomial aggregation groups by site and year without pooling years,8,8,8,8
+package,test-aggregation.R,binomial student and counts_full_suff paths share one substrate,2,2,2,2
+package,test-aggregation.R,multivariate aggregation preserves supplied indicator and pairwise order,11,11,11,11
+package,test-aggregation.R,multivariate counts_full_suff is equivalent to student aggregation,2,2,2,2
+package,test-aggregation.R,multinomial aggregation emits sorted observed category levels per site-year,6,6,6,6
+package,test-aggregation.R,multinomial aggregation respects observed factor level order,5,5,5,5
+package,test-aggregation.R,multinomial counts_full_suff preserves count-column category order including underscores,5,5,5,5
+package,test-aggregation.R,NA policy changes retained denominators and keeps exact missing class,4,4,4,4
+package,test-aggregation.R,multivariate NA dropping is listwise across indicators,5,5,5,5
+package,test-aggregation.R,multinomial NA policy changes retained denominators,5,5,5,5
+package,test-aggregation.R,aggregation substrate raises exact classes on invalid inputs,5,5,5,5
+package,test-aggregation.R,a marginal cannot be overwritten by a pair of other indicators,81,81,81,81
+package,test-aggregation.R,a single observed category cannot use an unused factor level as its second count,4,4,4,4
+package,test-aggregation.R,the observed factor union preserves common multinomial coordinates across sites,7,7,7,7
+package,test-aggregation.R,complete-case exclusion of every student is distinct from an empty input table,15,15,15,15
+package,test-aggregation.R,character coordinates use UTF-8 byte order while explicit count columns keep their order,9,9,9,9
+package,test-aggregation.R,site and integer period grouping preserves row order and uses distinct keys,2,2,2,2
+package,test-aggregation.R,explicit multinomial count columns are checked even on an empty input,8,8,8,8
+package,test-boundary.R,"public binomial arcsine output handles zero, full, and n=1 cells",11,11,11,11
+package,test-boundary.R,"boundary, small-n, and accountability flags are independent",7,7,7,7
+package,test-boundary.R,raw-scale boundary methods preserve observed theta_raw provenance,13,13,13,13
+package,test-boundary.R,VST and boundary cross-products are explicit for Scenario A,15,15,15,15
+package,test-boundary.R,FPC adjusts the raw companion SE and 1x1 raw-scale V,4,4,4,4
+package,test-boundary.R,public boundary arguments keep exact condition classes,6,6,6,6
+package,test-cross-scenario-invariants.R,A/B/C estimates are invariant to a nontrivial student-row permutation,20,20,20,20
+package,test-cross-scenario-invariants.R,A/B/C estimates are equivariant under bijective label changes,26,26,26,26
+package,test-cross-scenario-invariants.R,bounded random student rows equal independently counted A/B/C inputs,210,210,210,210
+package,test-cross-scenario-invariants.R,A/B/C public outputs share the locked default schema,34,34,34,34
+package,test-cross-scenario-invariants.R,A/B/C vjt outputs append only the contracted covariance columns,18,18,18,18
+package,test-cross-scenario-invariants.R,row var_method and matrix vcov_method remain separate across scenarios,12,12,12,12
+package,test-cross-scenario-invariants.R,"A/B/C vjt matrices satisfy PSD, rank, and family-specific invariants",35,35,35,35
+package,test-cross-scenario-invariants.R,binomial vjt supports raw zero-variance boundary matrices,7,7,7,7
+package,test-cross-scenario-invariants.R,public multivariate vjt rejects globally infeasible K=3 counts before covariance,4,4,4,4
+package,test-cross-scenario-invariants.R,public multivariate vjt applies FPC to the full SUR matrix,3,3,3,3
+package,test-cross-scenario-invariants.R,public multinomial vjt locks simplex rank at boundary support sizes,13,13,13,13
+package,test-cross-scenario-invariants.R,public multinomial vjt supports K = 2 simplex output,7,7,7,7
+package,test-cross-scenario-invariants.R,"row var_method never contains matrix-level labels across (family, vst, boundary_method, vjt)",34,34,34,34
+package,test-cross-scenario-invariants.R,multinomial V matrices use the analytic positive-support rank,6,6,6,6
+package,test-cross-scenario-invariants.R,"B/C shared category rows preserve group order, FPC, and exact V repeats",50,50,50,50
+package,test-data-prek-sim.R,prek_sim is documented and loadable,21,21,21,21
+package,test-data-prek-sim.R,prek_sim extdata artifacts are portable,13,13,13,13
+package,test-data-prek-sim.R,student-level and pre-aggregated artifacts agree,14,14,14,14
+package,test-diagnose.R,sm_diagnose summary reports intrinsic uncertainty facts,27,27,27,27
+package,test-diagnose.R,sm_diagnose row level preserves rows and adds diagnostic columns,10,10,10,10
+package,test-diagnose.R,sm_diagnose reports V presence without consumer-specific warnings,10,10,10,10
+package,test-diagnose.R,"sm_diagnose treats suppressed_drop rows as warnings, not column errors",8,8,8,8
+package,test-diagnose.R,sm_diagnose treats role as metadata and flags mixed transforms,7,7,7,7
+package,test-diagnose.R,diagnose separates V absence from scale compatibility,9,9,9,9
+package,test-diagnose.R,row diagnostics do not overflag different scales across indicators,3,3,3,3
+package,test-diagnose.R,"sm_diagnose validates class, level, and verbose arguments",6,6,6,6
+package,test-diagnose.R,sm_diagnose vcov level audits multivariate matrices by group,13,13,13,13
+package,test-diagnose.R,sm_diagnose vcov level audits binomial and multinomial specifics,10,10,10,10
+package,test-diagnose.R,sm_diagnose vcov level keeps validation strict for corrupted repeated V,1,1,1,1
+package,test-diagnose.R,diagnostic object print methods expose compact headers,20,20,20,20
+package,test-diagnose.R,sm_diagnose verbose output is optional,4,4,4,4
+package,test-diagnose.R,student diagnostics keep original denominators and distinguish a filtered result,28,27,28,27
+package,test-diagnose.R,student attrition is available for each family without inventing histories for counts,10,10,10,10
+package,test-diagnose.R,student counts cannot be replaced or grafted onto sufficient counts,40,40,40,40
+package,test-diagnostics-suppression-api.R,unsorted long suppression flags stay aligned after normalization,11,11,11,11
+package,test-diagnostics-suppression-api.R,suppression report exposes canonical sensitivity fields and legacy aliases,18,18,18,18
+package,test-diagnostics-suppression-api.R,drop and sensitivity modes expose distinct diagnostic facts,23,23,23,23
+package,test-diagnostics-suppression-api.R,zero-uncertainty census is a note despite a nonpositive-SE fact,16,16,16,16
+package,test-diagnostics-suppression-api.R,non-census zero SE remains an intrinsic diagnostic error,9,9,9,9
+package,test-diagnostics-suppression-api.R,stale matching-scale V is an intrinsic diagnostic error,13,13,13,13
+package,test-diagnostics-suppression-api.R,skipped smoothing never creates a stale matching-scale V error,10,10,10,10
+package,test-diagnostics-suppression-api.R,invalid smoothing provenance is a typed error at every level,17,17,17,17
+package,test-diagnostics-suppression-api.R,mixed smoothing-to-V relations are warnings when row scales are coherent,13,13,13,13
+package,test-diagnostics-suppression-api.R,diagnostics CLI and print headers have stable normalized snapshots,2,2,2,2
+package,test-diagnostics-suppression-api.R,valid empty estimate objects return typed diagnostics without warnings,18,18,18,18
+package,test-diagnostics-suppression-api.R,a smoothing setting changed by hand is reported,21,21,21,21
+package,test-dispatch-contract.R,machine-readable dispatch truth table covers the 3 by 3 surface,9,9,9,9
+package,test-dispatch-contract.R,every legal dispatch cell reaches exactly its documented scenario,40,40,40,40
+package,test-dispatch-contract.R,count and aggregate wrappers are observationally equal to direct dispatch,5,5,5,5
+package,test-dispatch-contract.R,aggregate multinomial is a stable classed illegal dispatch,10,10,10,10
+package,test-dispatch-contract.R,aggregate schema mismatches retain exact classed D0 and D1 guards,20,20,20,20
+package,test-dispatch-contract.R,Anscombe is arcsine-only in every legal dispatch cell,80,80,80,80
+package,test-engine-binomial.R,binomial engine default arcsine output is schema-valid,13,13,13,13
+package,test-engine-binomial.R,binomial engine count input is equivalent to student input,3,3,3,3
+package,test-engine-binomial.R,binomial engine raw scale preserves boundary and bias provenance,17,17,17,17
+package,test-engine-binomial.R,binomial engine supports logit interior and Anscombe arcsine rows,7,7,7,7
+package,test-engine-binomial.R,binomial engine applies FPC to raw companion standard errors,1,1,1,1
+package,test-engine-binomial.R,binomial engine emits 1x1 sm_vcov when vjt is requested,10,10,10,10
+package,test-engine-binomial.R,binomial engine preserves n=1 raw boundary behavior from counts,8,8,8,8
+package,test-engine-binomial.R,binomial engine propagates exact argument and input classes,3,3,3,3
+package,test-engine-binomial.R,AC boundary row keeps the observed point and uses adjusted-Wald SE,7,7,7,7
+package,test-engine-binomial.R,AC boundary matrix output remains illegal for Scenario A,1,1,1,1
+package,test-engine-multinomial.R,multinomial engine emits all full-simplex rows on default arcsine scale,13,13,13,13
+package,test-engine-multinomial.R,multinomial count input can reorder the full category set,3,3,3,3
+package,test-engine-multinomial.R,multinomial student and count inputs are equivalent after matching order,2,2,2,2
+package,test-engine-multinomial.R,multinomial factor levels control student output order,2,2,2,2
+package,test-engine-multinomial.R,multinomial count reorder controls V dimnames and row order,6,6,6,6
+package,test-engine-multinomial.R,multinomial vjt output repeats full-simplex sm_vcov and K,13,13,13,13
+package,test-engine-multinomial.R,multinomial boundary preserves simplex V and scalar-only Wilson floors,11,11,11,11
+package,test-engine-multinomial.R,multinomial binomial correction applies to the whole simplex matrix,7,7,7,7
+package,test-engine-multinomial.R,multinomial public dispatch preserves exact classes,4,4,4,4
+package,test-engine-multinomial.R,multinomial engine propagates FPC end-to-end through public API,4,4,4,4
+package,test-engine-multivariate.R,multivariate engine emits K rows per site-year on the default arcsine scale,14,14,14,14
+package,test-engine-multivariate.R,multivariate engine preserves K=3 supplied order and per-cell SUR matrices,16,16,16,16
+package,test-engine-multivariate.R,multivariate count input is equivalent to student input,2,2,2,2
+package,test-engine-multivariate.R,multivariate vjt output repeats one SUR sm_vcov and K,15,15,15,15
+package,test-engine-multivariate.R,multivariate binomial correction applies to the whole raw matrix,8,8,8,8
+package,test-engine-multivariate.R,multivariate boundary behavior is explicit for matrix output,9,9,9,9
+package,test-engine-multivariate.R,multivariate public dispatch preserves exact classes,4,4,4,4
+package,test-engine-multivariate.R,multivariate engine propagates FPC end-to-end through public API,4,4,4,4
+package,test-error-classes.R,"error class expansion includes leaf, branch, and root",11,11,11,11
+package,test-error-classes.R,registered leaves map to expected branches,210,210,210,210
+package,test-error-classes.R,registered warning classes are locked,1,1,1,1
+package,test-error-classes.R,diagnostic warning codes are separate from emitted conditions,2,2,2,2
+package,test-error-classes.R,retired and orphan condition leaves are absent from active registries,2,2,2,2
+package,test-error-classes.R,"all registered error classes preserve inheritance, message body, and metadata",912,912,912,912
+package,test-error-classes.R,"all registered warning classes preserve inheritance, message body, and metadata",120,120,120,120
+package,test-error-classes.R,abort helpers preserve class inheritance and metadata,10,10,10,10
+package,test-error-classes.R,package root and branch handlers catch sitemix errors,2,2,2,2
+package,test-error-classes.R,every error branch can be caught by its branch handler,15,15,15,15
+package,test-error-classes.R,warning helpers preserve class inheritance and metadata,5,5,5,5
+package,test-error-classes.R,condition data omits null fields,1,1,1,1
+package,test-error-classes.R,CLI helpers format stable bullets,5,5,5,5
+package,test-fpc-scalar-propagation.R,"FPC propagates through raw, arcsine, logit, and Anscombe scales",45,45,45,45
+package,test-fpc-scalar-propagation.R,binomial_bc uses the design-corrected FPC formula on every delta scale,12,12,12,12
+package,test-fpc-scalar-propagation.R,a census is valid and has zero uncertainty without changing points or n_eff,20,20,20,20
+package,test-fpc-scalar-propagation.R,input-row-aligned population sizes are keyed and group-constant,7,7,7,7
+package,test-fpc-scalar-propagation.R,D0 uses the same FPC contract and rejects synthetic suppression rows,6,6,6,6
+package,test-fpc-scalar-propagation.R,omitting fpc preserves the infinite-population scalar contract,3,3,3,3
+package,test-fpc-vcov-schema.R,independent B and C matrix oracles match both SRSWOR rules,4,4,4,4
+package,test-fpc-vcov-schema.R,Scenario B normalizes row-aligned populations and records matrix metadata,18,18,18,18
+package,test-fpc-vcov-schema.R,"Scenario C preserves simplex, PSD, and scalar companion metadata",12,12,12,12
+package,test-fpc-vcov-schema.R,B and C censuses have zero whole-matrix uncertainty,8,8,8,8
+package,test-fpc-vcov-schema.R,one-unit B and C censuses precede the n-minus-one matrix gate,18,18,18,18
+package,test-fpc-vcov-schema.R,D1 uses one keyed population with coordinate-specific denominators,9,9,9,9
+package,test-fpc-vcov-schema.R,D1 rejects implicit group-order and within-group population vectors,2,2,2,2
+package,test-fpc-vcov-schema.R,A and D0 1x1 matrices expose the same structured provenance,16,16,16,16
+package,test-fpc-vcov-schema.R,sm_vcov rejects internally inconsistent SRSWOR metadata,2,2,2,2
+package,test-fpc-vcov-schema.R,sitemix_estimates rejects internally valid V metadata that disagrees with rows,6,6,6,6
+package,test-fpc-vcov-schema.R,D1 mixed census coordinates remain singular with exact design metadata,10,10,10,10
+package,test-fpc-vcov-schema.R,"FPC assignments cannot strip, inject or falsify a sampling design",98,98,98,98
+package,test-fpc-vcov-schema.R,ordinary RDS copies retain the design and formal eligibility,38,38,38,38
+package,test-fpc-vcov-schema.R,a damaged design record is not treated as a legible historical file,42,42,42,42
+package,test-fpc-vcov-schema.R,unverified estimates can be diagnosed but not reused for inference,102,102,102,102
+package,test-fpc-vcov-schema.R,raw and reported uncertainty cannot be replaced without a fitted smoother,66,57,66,57
+package,test-frechet-psd-numerics.R,canonical projection diagnostics are long and fully scale labelled,14,14,14,14
+package,test-frechet-psd-numerics.R,equicorrelation shrink oracle has the closed-form alpha frontier,7,7,7,7
+package,test-frechet-psd-numerics.R,fixed shrink alpha is exact for K greater than two and rejects infeasibility,7,7,7,7
+package,test-frechet-psd-numerics.R,Higham and shrink diagnostics are invariant under covariance rescaling,54,54,54,54
+package,test-frechet-psd-numerics.R,K at most two is exact identity under every projection request,10,10,10,10
+package,test-frechet-psd-numerics.R,both iterative projection backends fail closed on nonconvergence,2,2,2,2
+package,test-frechet-psd-numerics.R,public PSD tolerance stays numerical and cannot relabel indefiniteness,16,16,16,16
+package,test-frechet-psd-numerics.R,projection diagnostics are recomputed after final diagonal reset and symmetry,8,8,8,8
+package,test-frechet-psd-numerics.R,reserved nearPD arguments fail closed and supported settings are recorded,6,6,6,6
+package,test-frechet-psd-numerics.R,stored config replays K3 projections and rejects coordinated aliases tamper,5,5,5,5
+package,test-frechet-psd-numerics.R,legacy boundary diagnostics replay exactly from K3 marginal probabilities,2,2,2,2
+package,test-frechet-psd-numerics.R,public Frechet controls reject malformed selectors and projection settings,18,18,18,18
+package,test-frechet-psd-numerics.R,public deterministic shrink projection fails closed on nonconvergence,3,3,3,3
+package,test-frechet-semantics.R,formal K2 raw pairwise intervals match the independent /n oracle,16,16,16,16
+package,test-frechet-semantics.R,canonical fields and deprecated aliases have exact identity,11,11,11,11
+package,test-frechet-semantics.R,formal D1a provenance fails closed outside the approved IID plugin oracle,3,3,3,3
+package,test-frechet-semantics.R,D1b unknown provenance remains explicit heuristic stress semantics,11,11,11,11
+package,test-frechet-semantics.R,K3 projection diagnostics expose sign changes without calling scenarios bounds,3,3,3,3
+package,test-frechet-semantics.R,entrywise K3 diagnostics detect tiny real order and interval violations,6,6,6,6
+package,test-frechet-semantics.R,already-PSD K3 corners bypass both projection backends exactly,22,22,22,22
+package,test-frechet-semantics.R,object validation rejects pairwise and projected-diagnostic tampering,10,10,10,10
+package,test-frechet-semantics.R,public Frechet format rejects every stale replay component,28,28,28,28
+package,test-frechet-semantics.R,public Frechet methods replay a selected pair in the requested order,5,5,5,5
+package,test-frechet-semantics.R,degenerate Frechet margins produce valid collapsed intervals,5,5,5,5
+package,test-frechet-semantics.R,formal eligibility checks all original correction requests before selection,50,50,50,50
+package,test-frechet-semantics.R,"formal selection checks labels, cardinality and completeness in every group",40,40,40,40
+package,test-frechet-semantics.R,raw D1a limits agree over 15 allowed boundary and transformation choices,57,57,57,57
+package,test-frechet-semantics.R,formal D1a endpoints match feasible B samples and detect a large-n divisor error,5,5,5,5
+package,test-frechet-semantics.R,D1b selection keeps stress semantics and cannot relabel same-unit estimates,17,17,17,17
+package,test-frechet-semantics.R,PSD projection keeps a boundary row and validates both stress scenarios,12,12,12,12
+package,test-frechet-semantics.R,indicator selection cannot conceal incompatible original marginals,2,2,2,2
+package,test-frechet-semantics.R,pair labels cannot hide a duplicated pair behind a delimiter,3,3,3,3
+package,test-frechet-semantics.R,format and print still revalidate modified stress matrices and diagnostics,12,12,12,12
+package,test-frechet-semantics.R,smoothing preserves D1a intervals and only raw SE changes affect D1b,20,20,20,20
+package,test-frechet.R,Frechet core handles K = 1 and K = 2 shortcuts,11,11,11,11
+package,test-frechet.R,Frechet core projects K > 2 lower envelope while preserving diagonals,6,6,6,6
+package,test-frechet.R,Frechet shrink projection is PSD or errors on an invalid fixed alpha,4,4,4,4
+package,test-frechet.R,Frechet Higham and shrink projections give comparable Frobenius norms,9,9,9,9
+package,test-frechet.R,Frechet core handles boundary marginals,6,6,6,6
+package,test-frechet.R,Frechet core pins the AA HI sign-flip regression,3,3,3,3
+package,test-frechet.R,sm_frechet_envelope integrates with D1 estimates without V,5,5,5,5
+package,test-frechet.R,sm_frechet_envelope warns when D1 input V has non-diagonal entries,7,7,7,7
+package,test-frechet.R,sm_frechet_envelope S3 methods summarize provenance and spread,8,8,8,8
+package,test-frechet.R,sm_frechet_envelope rejects single indicators and suppression,2,2,2,2
+package,test-frechet.R,sm_frechet_envelope population regime gate is explicit,6,6,6,6
+package,test-frechet.R,sm_frechet_envelope rejects non-D1 multivariate estimates,1,1,1,1
+package,test-frechet.R,Frechet envelope object errors use the generic input branch,3,3,3,3
+package,test-frechet.R,PSD iteration limits are representable positive integers,22,22,22,22
+package,test-generic-summary-export-contract.R,the generic export fixture locks canonical columns and metadata,10,10,10,10
+package,test-generic-summary-export-contract.R,base scalar exchange preserves all rows and builds finite positive-SE input,11,11,11,11
+package,test-generic-summary-export-contract.R,object-attribute sidecar preserves aggregate D1 provenance,10,10,10,10
+package,test-generic-summary-export-contract.R,suppressed and sensitivity rows remain explicit and never become weights,14,14,14,14
+package,test-generic-summary-export-contract.R,census zero uncertainty is explicit and non-census zero blocks export,7,7,7,7
+package,test-generic-summary-export-contract.R,as.data.frame is a non-validating boundary and no smoother is substituted,8,8,8,8
+package,test-generic-summary-export-contract.R,full and partial class behavior keeps scalar and joint intent explicit,13,13,13,13
+package,test-generic-summary-export-contract.R,grouped V export aligns tuple keys and indicator coordinates,17,17,17,17
+package,test-generic-summary-export-contract.R,scalar vjt exports a one-by-one V without requiring K,9,9,9,9
+package,test-generic-summary-export-contract.R,grouped V matching ignores incidental plain-row order and fails partial,5,5,5,5
+package,test-generic-summary-export-contract.R,scale mismatch is transported and typed empty exports remain stable,14,14,14,14
+package,test-generic-summary-export-contract.R,the base fixtures add no public helper or external consumer contract,4,4,4,4
+package,test-help-examples.R,published totals give the same rates in wide and long form,2,2,2,2
+package,test-help-examples.R,an asterisk marks the one suppressed count,2,2,2,2
+package,test-input-validation.R,argument validators accept valid defaults,3,3,3,3
+package,test-input-validation.R,argument validators raise exact leaf classes,16,16,16,16
+package,test-input-validation.R,id column validation does not require student_id,11,11,11,11
+package,test-input-validation.R,binary indicator validation accepts logical and numeric 0/1 only,4,4,4,4
+package,test-input-validation.R,NA policy errors or warns with classed conditions,3,3,3,3
+package,test-input-validation.R,multivariate binary validator is listwise across indicators,3,3,3,3
+package,test-input-validation.R,multinomial validator accepts character/factor with K >= 2,8,8,8,8
+package,test-input-validation.R,from_counts binomial validates count columns and invariants,5,5,5,5
+package,test-input-validation.R,from_counts multivariate requires supplied-order pairwise counts,7,7,7,7
+package,test-input-validation.R,from_counts multinomial enforces category sum equals n_jt,11,11,11,11
+package,test-input-validation.R,duplicate input names are rejected before any value is selected,19,19,19,19
+package,test-input-validation.R,a marginal cannot double as a joint count in any indicator order,74,74,74,74
+package,test-input-validation.R,two different pairs cannot share a joint count column,24,24,24,24
+package,test-input-validation.R,underscores and symmetric spellings of a single pair are valid,6,6,6,6
+package,test-input-validation.R,reversing indicator order cannot select a different joint count,52,52,52,52
+package,test-input-validation.R,years and sufficient counts are representable before domain checks,137,137,137,137
+package,test-input-validation.R,thresholds require scalar whole numbers in range before casting,47,47,47,47
+package,test-input-validation.R,student and count selectors cannot be silently discarded or coerced,21,21,21,21
+package,test-input-validation.R,a missing site or year column leads to id_cols,10,10,10,10
+package,test-input-validation.R,messages about missing values quote the columns once,4,4,4,4
+package,test-joint-uncertainty-interoperability.R,reported and raw joint scale branches are explicit,8,8,8,8
+package,test-joint-uncertainty-interoperability.R,compatible transformed D1 output supports the reported branch,7,7,7,7
+package,test-joint-uncertainty-interoperability.R,tuple keys and matrix coordinates survive complete row scrambling,5,5,5,5
+package,test-joint-uncertainty-interoperability.R,"partial, malformed, and unchecked matrix coordinates fail closed",6,6,6,6
+package,test-joint-uncertainty-interoperability.R,singular multinomial and exact-census matrices need no inverse,9,9,9,9
+package,test-joint-uncertainty-interoperability.R,stale and invalid smoothing fail while canonical append-only output works,11,11,11,11
+package,test-joint-uncertainty-interoperability.R,suppressed and sensitivity rows never become joint coordinates,7,7,7,7
+package,test-joint-uncertainty-interoperability.R,formal K2 intervals stay distinct from projected stress fields,13,13,13,13
+package,test-joint-uncertainty-interoperability.R,K3 projected matrices remain labelled stress scenarios across regimes,14,14,14,14
+package,test-joint-uncertainty-interoperability.R,"conversion validates envelopes, keeps empty types, and adds no API",7,7,7,7
+package,test-multinomial-covariance.R,multinomial covariance helper builds full-simplex raw covariance,8,8,8,8
+package,test-multinomial-covariance.R,multinomial covariance helper preserves simplex matrix at zero categories,8,8,8,8
+package,test-multinomial-covariance.R,multinomial zero-category fixture keeps scalar Wilson out of V,8,8,8,8
+package,test-multinomial-covariance.R,multinomial covariance helper records degenerate full-category support,6,6,6,6
+package,test-multinomial-covariance.R,multinomial covariance helper applies FPC to the full simplex matrix,3,3,3,3
+package,test-multinomial-covariance.R,multinomial covariance helper constructs multinomial sm_vcov metadata,11,11,11,11
+package,test-multinomial-covariance.R,multinomial covariance helper rejects invalid count geometry,6,6,6,6
+package,test-multinomial-covariance.R,multinomial covariance matches hand-computed and formula-derived K=2 values,9,9,9,9
+package,test-multinomial-oracle-characterization.R,independent count oracle fixes Scenario C whole-matrix formulas,24,24,24,24
+package,test-multinomial-oracle-characterization.R,analytic rank is positive support minus one across support patterns,18,18,18,18
+package,test-multinomial-oracle-characterization.R,census keeps analytic support rank while sampling covariance is zero,11,11,11,11
+package,test-multinomial-oracle-characterization.R,zero-support boundary keeps scalar and global matrix provenance separate,10,10,10,10
+package,test-multinomial-oracle-characterization.R,Wilson scalar surrogate remains separate from simplex covariance,8,8,8,8
+package,test-multinomial-oracle-characterization.R,Scenario C package contract rejects repeated metadata tampering,9,9,9,9
+package,test-multinomial-oracle-characterization.R,Scenario C boundary exception requires an exact structural zero,1,1,1,1
+package,test-multinomial-oracle-characterization.R,"an incompatible AC matrix identifies the site, period and boundary category",6,6,6,6
+package,test-oracle-fpc-srswor.R,SRSWOR enumeration identifies the fixed-population estimand,4,4,4,4
+package,test-oracle-fpc-srswor.R,fixed numeric fixture distinguishes plug-in and design correction,14,14,14,14
+package,test-oracle-fpc-srswor.R,FPC approaches one and supports scalar or aligned population sizes,7,7,7,7
+package,test-oracle-fpc-srswor.R,census is valid and has zero sampling uncertainty,5,5,5,5
+package,test-oracle-fpc-srswor.R,transform propagation follows delta formulas where approved,4,4,4,4
+package,test-oracle-fpc-srswor.R,invalid finite-population cells fail before arithmetic,4,4,4,4
+package,test-oracle-fpc-srswor.R,a constant binary indicator and an empty category have distinct matrix rules,144,144,144,144
+package,test-oracle-fpc-srswor.R,an empty category keeps the whole-matrix rule even without a Wilson floor,6,6,6,6
+package,test-oracle-fpc-srswor.R,a singleton uses a boundary scalar but a corrected joint matrix requires a census,41,41,41,41
+package,test-oracle-fpc-srswor.R,Anscombe shifts the reported point but uses actual sample size for the design,10,10,10,10
+package,test-oracle-fpc-srswor.R,A and D0 reject Agresti-Coull matrices at the boundary only,6,6,6,6
+package,test-output-assembly.R,sm_one_row emits the locked default schema with v1.1 defaults,11,11,11,11
+package,test-output-assembly.R,"sm_one_row computes raw, logit, and anscombe scale rows",10,10,10,10
+package,test-output-assembly.R,row binding preserves row order and rejects malformed row shapes,7,7,7,7
+package,test-output-assembly.R,V list-column assembly preserves row count and K contract,7,7,7,7
+package,test-output-assembly.R,output assembly rejects mixed optional columns and V metadata drift,3,3,3,3
+package,test-output-assembly.R,group-local covariance reuse has exact Scenario B calls and outputs,12,12,12,12
+package,test-output-assembly.R,covariance reuse falls back before malformed repeated V conditions,9,9,9,9
+package,test-output-assembly.R,optimized validation preserves frozen malformed V condition leaves,26,26,26,26
+package,test-output-schema.R,public binomial output keeps the locked 18-column schema,30,30,30,30
+package,test-output-schema.R,binomial vjt output appends V without K,10,10,10,10
+package,test-output-schema.R,binomial 1x1 V metadata follows the row scale,8,8,8,8
+package,test-output-schema.R,public output schema snapshots cover supported families and variants,1,1,1,1
+package,test-output-subset-semantics.R,base row subsets preserve complete matrix groups and reject partial groups,8,8,8,8
+package,test-output-subset-semantics.R,base row reorder realigns every repeated covariance coordinate,8,8,8,8
+package,test-output-subset-semantics.R,multinomial reorder preserves analytic rank and simplex covariance,13,13,13,13
+package,test-output-subset-semantics.R,column selection drops or preserves the class deterministically,15,15,15,15
+package,test-output-subset-semantics.R,dplyr verbs share immediate subset and mutation semantics,15,0,15,0
+package,test-output-subset-semantics.R,D1 full-group subsets refresh group provenance and repeated V,24,24,24,24
+package,test-output-subset-semantics.R,smoothing provenance remaps after row selection or optional-column removal,9,9,9,9
+package,test-output-subset-semantics.R,suppression acknowledgement provenance follows retained rows,9,9,9,9
+package,test-output-subset-semantics.R,empty aggregate subsets retain typed suppression provenance,25,25,25,25
+package,test-output-subset-semantics.R,sensitivity-only subsets recover observed versus hidden denominators,10,10,10,10
+package,test-output-subset-semantics.R,complete IID core selections retain the same formal D1a interval,42,28,42,28
+package,test-output-subset-semantics.R,dropping any FPC field from an estimate fails during extraction,324,180,324,180
+package,test-output-subset-semantics.R,ordinary reports and single columns do not carry estimate design attributes,20,16,20,16
+package,test-output-subset-semantics.R,V and K travel together only for multivariate estimates,24,18,24,18
+package,test-output-subset-semantics.R,report export strips design metadata and reclassification cannot restore it,48,48,48,48
+package,test-output-subset-semantics.R,row combinations cannot inherit eligibility from either input,98,66,98,66
+package,test-output-subset-semantics.R,group filtering preserves valid FPC and dplyr cannot insert or replace it,36,6,36,6
+package,test-output-subset-semantics.R,reconstruction validates a changed covariance copy before aligning rows,7,4,7,4
+package,test-output-subset-semantics.R,invalid covariance subsets provide actionable details,15,9,15,9
+package,test-output-subset-semantics.R,diagnosing invalid covariance copies retains the cause and recovery advice,20,14,20,14
+package,test-output-subset-semantics.R,renaming core columns returns reports without estimate attributes,25,10,25,10
+package,test-output-subset-semantics.R,renaming cannot disguise a damaged design or a retained covariance,14,9,14,9
+package,test-output-subset-semantics.R,smoothing candidates cannot be relabelled or replaced after a fit,21,20,21,20
+package,test-package-skeleton.R,package skeleton loads,1,1,1,1
+package,test-paper-softwarex-2026.R,SoftwareX published values and probability-scale coordinates are reproducible,62,62,62,62
+package,test-pivot-alias-mixed-level.R,publisher total aliases canonicalize in Framing X and Y round trips,7,7,7,7
+package,test-pivot-alias-mixed-level.R,punctuation case and whitespace aliases resolve one canonical partition total,9,9,9,9
+package,test-pivot-alias-mixed-level.R,the fixed publisher total vocabulary maps exactly to ALL,4,4,4,4
+package,test-pivot-alias-mixed-level.R,alias collisions fail as normalized duplicate rows and indicators,17,17,17,17
+package,test-pivot-alias-mixed-level.R,composition targets reject incomplete grids instead of filling zero,8,8,8,8
+package,test-pivot-alias-mixed-level.R,suppressed composition rows separate denominator and case claims,12,12,12,12
+package,test-pivot-alias-mixed-level.R,partition mismatch and mixed-level declarations fail deterministically,14,14,14,14
+package,test-pivot-alias-mixed-level.R,partition vocabulary remains frozen and precedes mixed-level routing,5,5,5,5
+package,test-pivot-subgroups-to-indicators.R,subgroup-as-indicator pivot returns D1-ready long rows,8,8,8,8
+package,test-pivot-subgroups-to-indicators.R,subgroup-as-indicator pivot feeds D1 working-independence engine,8,8,8,8
+package,test-pivot-subgroups-to-indicators.R,subgroup-as-indicator drop_row drops incomplete site-years,2,2,2,2
+package,test-pivot-subgroups-to-indicators.R,subgroup-as-indicator keep_na preserves suppressed rows for D1 suppression,5,5,5,5
+package,test-pivot-subgroups-to-indicators.R,subgroup-as-indicator pivot validates duplicates and retained K,2,2,2,2
+package,test-pivot-subgroups-to-indicators.R,subgroup-as-indicator pivot validates indicator_set and na_action,3,3,3,3
+package,test-pivot-subgroups-to-indicators.R,an embedded year and delimiter cannot merge distinct indicator keys,4,4,4,4
+package,test-pivot-subgroups-to-indicators.R,pivot site sorting preserves subgroup order and explicit selections,9,9,9,9
+package,test-pivot-subgroups-to-sites.R,subgroup-as-site pivot returns D0-ready aggregate rows,8,8,8,8
+package,test-pivot-subgroups-to-sites.R,subgroup-as-site pivot feeds D0 estimation with framing populated,6,6,6,6
+package,test-pivot-subgroups-to-sites.R,subgroup-as-site pivot preserves suppression evidence for D0,4,4,4,4
+package,test-pivot-subgroups-to-sites.R,subgroup-as-site pivot validates duplicate and colliding keys,5,5,5,5
+package,test-pivot-subgroups-to-sites.R,subgroup-as-site pivot does not auto-promote exact race partitions,5,5,5,5
+package,test-pivot-subgroups-to-sites.R,denominator composition emits Scenario C count input,11,11,11,11
+package,test-pivot-subgroups-to-sites.R,case composition emits Scenario C count input,5,5,5,5
+package,test-pivot-subgroups-to-sites.R,composition partition routing validates explicit opt-in data,8,8,8,8
+package,test-pivot-subgroups-to-sites.R,composition count output is not multinomial aggregate input,1,1,1,1
+package,test-pivot-subgroups-to-sites.R,subgroup-as-site pivot still defers mixed-level mode,1,1,1,1
+package,test-pivot-subgroups-to-sites.R,one composite site ID cannot join distinct source keys across years,45,45,45,45
+package,test-pivot-subgroups-to-sites.R,repeated site keys and canonical total aliases span different years,4,4,4,4
+package,test-pivot-subgroups-to-sites.R,source keys are compared as fields even with embedded delimiters,2,2,2,2
+package,test-pivot-subgroups-to-sites.R,"composition pivots compare site, year and subgroup as distinct fields",10,10,10,10
+package,test-pivot-subgroups-to-sites.R,only case composition interprets suppression labels,8,8,8,8
+package,test-pivot-subgroups-to-sites.R,composition tolerance cannot promote an unrepresentable category sum,4,4,4,4
+package,test-pivot-subgroups-to-sites.R,partition totals cannot mask negative category counts,8,8,8,8
+package,test-plot-drawing.R,estimates and standard errors are drawn in the same row,12,12,12,12
+package,test-plot-drawing.R,a named choice draws the same figure as a plain one,14,14,14,14
+package,test-plot-drawing.R,a standard error equal to the original one has an open symbol,4,4,4,4
+package,test-plot-drawing.R,a withheld count is marked in both panels,20,20,20,20
+package,test-plot-drawing.R,each indicator has its own rows,8,8,8,8
+package,test-plot-drawing.R,a returned plot can be changed like any other,6,6,6,6
+package,test-plot-drawing.R,plots do not carry the other sites or the source attributes,11,11,11,11
+package,test-plot-drawing.R,plots do not carry the numbers behind a withheld row,14,14,14,14
+package,test-plot-drawing.R,standard errors are drawn against the number of students,11,11,11,11
+package,test-plot-drawing.R,symbol area follows the number of sites at a point,9,9,9,9
+package,test-plot-drawing.R,each site has its own panel of years,57,57,57,57
+package,test-plot-drawing.R,the covariance matrix reads like a table,8,8,8,8
+package,test-plot-drawing.R,smoothed standard errors are drawn against the originals,10,10,10,10
+package,test-plot-drawing.R,"site names appear for up to 30 rows, counting stacked panels",4,4,4,4
+package,test-plot-drawing.R,bounds and sensitivity ranges look different,16,16,16,16
+package,test-plot-helpers.R,a missing or old ggplot2 gives an installation message,7,7,7,7
+package,test-plot-helpers.R,values are selected exactly and in the order supplied,8,8,8,8
+package,test-plot-helpers.R,a value named by the reader cannot disappear,4,4,4,4
+package,test-plot-helpers.R,options are checked before anything is drawn,19,19,19,19
+package,test-plot-helpers.R,only estimates that keep their design are accepted,3,3,3,3
+package,test-plot-helpers.R,percent and transformed values use matching columns,10,10,10,10
+package,test-plot-helpers.R,numbers are rounded without turning into 0 or 100,3,3,3,3
+package,test-plot-helpers.R,notes describe the standard errors that are drawn,15,15,15,15
+package,test-plot-helpers.R,0% and 100% are recognized from the proportion,2,2,2,2
+package,test-plot-helpers.R,the source of each standard error follows the smoothing record,11,11,11,11
+package,test-plot-values.R,the selection is checked before ggplot2 is needed,6,6,6,6
+package,test-plot-values.R,each row holds one estimate with its own standard error,11,11,11,11
+package,test-plot-values.R,"rows can be sorted, and ties follow the site and year",3,3,3,3
+package,test-plot-values.R,bars run one standard error to each side and stay on the axis,9,9,9,9
+package,test-plot-values.R,numbers near the right edge go to the left of their points,2,2,2,2
+package,test-plot-values.R,names and numbers depend on the number of rows,12,12,12,12
+package,test-plot-values.R,withheld counts keep their rows,9,9,9,9
+package,test-plot-values.R,a standard error of zero is explained by its cause,8,8,8,8
+package,test-plot-values.R,smoothed and original standard errors can be told apart,8,8,8,8
+package,test-plot-values.R,points at the same place are counted once,13,13,13,13
+package,test-plot-values.R,names of neighboring symbols do not cover each other,2,2,2,2
+package,test-plot-values.R,a line joins only neighboring years,8,8,8,8
+package,test-plot-values.R,a site whose counts are all withheld keeps its panel,9,9,9,9
+package,test-plot-values.R,a crowded plot of trends is refused with advice,5,5,5,5
+package,test-plot-values.R,the matrix of the chosen site and year is shown,14,14,14,14
+package,test-plot-values.R,an assumed zero is told apart from a calculated one,6,6,6,6
+package,test-plot-values.R,a covariance matrix must agree with its estimates,5,5,5,5
+package,test-plot-values.R,"exclusive categories use the stored matrix, not the reported SE",3,3,3,3
+package,test-plot-values.R,original and smoothed standard errors are paired by row,13,13,13,13
+package,test-plot-values.R,a figure of smoothed values does not depend on spare columns,9,9,9,9
+package,test-plot-values.R,a second fit is compared with the values it was given,5,5,5,5
+package,test-plot-values.R,only the rows of the latest fit are drawn as fitted,10,10,10,10
+package,test-plot-values.R,smoothed values must match the record of the fit,1,1,1,1
+package,test-plot-values.R,a standard error of zero stays outside the variance model,4,4,4,4
+package,test-plot-values.R,a plot of smoothing needs a completed fit,2,2,2,2
+package,test-plot-values.R,the ends of each line follow from the two published counts,11,11,11,11
+package,test-plot-values.R,an altered table of ranges is refused,3,3,3,3
+package,test-plot-values.R,the figure uses pairwise ranges and not the adjusted matrices,3,3,3,3
+package,test-plot-values.R,counts of different students give a sensitivity range,7,7,7,7
+package,test-plot-values.R,the source of each SE column follows the fits that replaced it,29,29,29,29
+package,test-plot-values.R,the smoothed column must be the one the model wrote,14,14,14,14
+package,test-plot-values.R,two reasons for a range of zero are matched to their sites,2,2,2,2
+package,test-plot-values.R,one site over several years is not counted as several sites,2,2,2,2
+package,test-plot-values.R,two reasons for a range of zero at one site are matched to their pairs,3,3,3,3
+package,test-plot-values.R,pairs of indicators keep distinct names,2,2,2,2
+package,test-public-signature-lifecycle.R,public signatures and defaults match the lifecycle matrix,23,23,23,23
+package,test-public-signature-lifecycle.R,the lifecycle matrix has no current deprecation or warning schedule,6,6,6,6
+package,test-public-signature-lifecycle.R,valid inactive aggregate controls are silent and have no effect,4,4,4,4
+package,test-public-signature-lifecycle.R,all invalid path controls are classed and silent across every dispatch,600,600,600,600
+package,test-public-signature-lifecycle.R,valid legacy direct and wrapper call shapes remain identical,2,2,2,2
+package,test-public-signature-lifecycle.R,inactive suppression markers must still be NULL or a nonempty atomic vector without NA,12,12,12,12
+package,test-regression.R,prek_sim regression baselines remain stable,4,4,4,4
+package,test-regression.R,A/B/C regression outputs match deterministic baselines,9,9,9,9
+package,test-regression.R,D0/D1 aggregate regression outputs match deterministic baselines,10,10,10,10
+package,test-regression.R,prek_sim 2024 aggregate regression pins match deterministic baselines,8,8,8,8
+package,test-regression.R,review CSVs are value-exact projections of the protected baseline,80,80,80,80
+package,test-scalar-oracle-characterization.R,scalar oracle helpers are independent of package internals,1,1,1,1
+package,test-scalar-oracle-characterization.R,hand constants pin independent scalar formulas,9,9,9,9
+package,test-scalar-oracle-characterization.R,"oracles cover zero, full, interior, and small-n cells",8,8,8,8
+package,test-scalar-oracle-characterization.R,current Wilson boundary output agrees with the independent surrogate,3,3,3,3
+package,test-scalar-oracle-characterization.R,Agresti-Coull boundary output matches the approved oracle,6,6,6,6
+package,test-scalar-oracle-characterization.R,approved boundary surrogate takes precedence over n-1 correction,4,4,4,4
+package,test-scalar-oracle-characterization.R,"interior plug-in, n-1 correction, and logit match independent oracles",9,9,9,9
+package,test-scalar-oracle-characterization.R,current logit boundary cells fail for every boundary method,3,3,3,3
+package,test-scalar-oracle-characterization.R,Anscombe oracle matches legal cells and rejects illegal combinations,6,6,6,6
+package,test-scale-aware-matrix-tolerance.R,matrix validity and rank decisions are invariant under rescaling,7,7,7,7
+package,test-scale-aware-matrix-tolerance.R,PSD validity and numerical-rank tolerances are distinct oracles,10,10,10,10
+package,test-scale-aware-matrix-tolerance.R,symmetry decisions are scale invariant,9,9,9,9
+package,test-scale-aware-matrix-tolerance.R,simplex decisions and analytic support rank are scale invariant,7,7,7,7
+package,test-scale-aware-matrix-tolerance.R,zero matrices have finite machine-absolute tolerances,6,6,6,6
+package,test-scale-aware-matrix-tolerance.R,Frechet eigenvalue checks interpret psd_tol relatively,12,12,12,12
+package,test-scale-aware-matrix-tolerance.R,Frechet Higham and shrink projection consumers are scale invariant,42,42,42,42
+package,test-scale-aware-matrix-tolerance.R,Frechet fixed shrink rejects a materially indefinite corner at every scale,3,3,3,3
+package,test-sitemix-estimates.R,sitemix_estimates constructor validates 18-column schema and attributes,8,8,8,8
+package,test-sitemix-estimates.R,sitemix_estimates supports optional V and K with repeated value equality,4,4,4,4
+package,test-sitemix-estimates.R,sitemix_estimates rejects missing default columns,1,1,1,1
+package,test-sitemix-estimates.R,sitemix_estimates rejects unsupported lexicons,2,2,2,2
+package,test-sitemix-estimates.R,sitemix_estimates rejects transform alias drift,1,1,1,1
+package,test-sitemix-estimates.R,sitemix_estimates rejects impossible theta_hat and se values,2,2,2,2
+package,test-sitemix-estimates.R,sitemix_estimates allows only documented suppression NA exceptions with provenance,6,6,6,6
+package,test-sitemix-estimates.R,"sitemix_estimates validates raw, logit, and anscombe reproducibility",3,3,3,3
+package,test-sitemix-estimates.R,sitemix_estimates rejects duplicate row identity,1,1,1,1
+package,test-sitemix-estimates.R,sitemix_estimates rejects repeated V mismatch and row-order mismatch,2,2,2,2
+package,test-sitemix-estimates.R,sitemix_estimates rejects bad K and bad attributes,3,3,3,3
+package,test-sitemix-estimates.R,print.sitemix_estimates includes compact metadata header,2,2,2,2
+package,test-sitemix-estimates.R,public validation locks output columns while allowing audit payload,16,16,16,16
+package,test-sm-estimate-dispatch.R,sm_estimate exports the locked v1.0 public signature,20,20,20,20
+package,test-sm-estimate-dispatch.R,sm_estimate dispatches binomial calls to the Scenario A engine,6,6,6,6
+package,test-sm-estimate-dispatch.R,sm_estimate_from_counts is equivalent to direct from_counts dispatch,5,5,5,5
+package,test-sm-estimate-dispatch.R,sm_estimate_from_aggregates is equivalent to direct aggregate dispatch,7,7,7,7
+package,test-sm-estimate-dispatch.R,public dispatch preserves exact argument classes,4,4,4,4
+package,test-sm-estimate-dispatch.R,"empty valid inputs fail after column checks, before estimation or reporting",68,68,68,68
+package,test-sm-estimate-dispatch.R,errors for unknown wrapper arguments omit data and never evaluate their values,71,71,71,71
+package,test-sm-estimate-dispatch.R,direct conditions do not copy the public call or data into diagnostics,35,35,35,35
+package,test-sm-estimate-dispatch.R,wrappers reserve both input switches even after positional matching,46,46,46,46
+package,test-sm-estimate-dispatch.R,"a choice with a name, I() or dimensions is the same choice",17,17,17,17
+package,test-smooth-variance.R,sm_smooth_variance is exported with the locked helper signature,2,2,2,2
+package,test-smooth-variance.R,sm_smooth_variance appends scale-specific SE and provenance by default,12,12,12,12
+package,test-smooth-variance.R,append smoothing preserves design-adjusted SEs and every FPC field,11,11,11,11
+package,test-smooth-variance.R,sm_smooth_variance warns on unexpected loglinear arcsine slope,12,12,12,12
+package,test-smooth-variance.R,sm_smooth_variance does not warn about slope outside loglinear arcsine smoothing,1,1,1,1
+package,test-smooth-variance.R,sm_smooth_variance tier2 scope changes only alternative provenance,5,5,5,5
+package,test-smooth-variance.R,sm_smooth_variance skips fitting below min_rows with a warning,6,6,6,6
+package,test-smooth-variance.R,sm_smooth_variance overwrite preserves the pre-smoothing audit trail,5,5,5,5
+package,test-smooth-variance.R,sm_smooth_variance errors before matching-scale V can become stale,9,9,9,9
+package,test-smooth-variance.R,sm_smooth_variance raw-scale overwrite warns and keeps validation intact,10,10,10,10
+package,test-smooth-variance.R,sm_smooth_variance raw-scale default includes boundary-safe p_offset,9,9,9,9
+package,test-smooth-variance.R,sm_smooth_variance warns before pooling multiple years by default,8,8,8,8
+package,test-smooth-variance.R,sm_smooth_variance supports diagnostics and validates arguments,6,6,6,6
+package,test-smooth-variance.R,scale by overwrite by V contract grid is explicit and atomic,82,82,82,82
+package,test-smooth-variance.R,incompatible-scale V remains with an exact provenance fact,10,10,10,10
+package,test-smooth-variance.R,custom smoothing formula has a closed variable and term vocabulary,5,5,5,5
+package,test-smooth-variance.R,rank and residual-df failures abort before provenance exists,4,4,4,4
+package,test-smooth-variance.R,non-finite and wrong-length predictions never silently fall back,3,3,3,3
+package,test-smooth-variance.R,prediction length is validated exactly,1,1,1,1
+package,test-smooth-variance.R,"valid GAM fits satisfy rank, convergence, and prediction gates",7,7,0,0
+package,test-smooth-variance.R,"skipped overwrite never changes canonical SE, provenance, or V",9,9,9,9
+package,test-smooth-variance.R,legacy fh smoothing provenance remains readable,4,4,4,4
+package,test-smooth-variance.R,fit validator rejects rank deficiency and non-convergence,2,2,2,2
+package,test-smooth-variance.R,finite predictions that overflow on back-transform hard-error,2,2,2,2
+package,test-smooth-variance.R,public smoothing validation rejects malformed grouping and controls,12,12,12,12
+package,test-smooth-variance.R,public smoothing fit failures are atomic and classed,8,8,8,8
+package,test-smooth-variance.R,authorized SE overwrites stay verifiable by key after reordering,16,16,16,16
+package,test-smooth-variance.R,optional smoothing audit columns are independent of FPC and issued SEs,56,50,56,50
+package,test-smooth-variance.R,a smoothing overwrite authenticates the visible method and each optional prior SE,90,84,90,84
+package,test-smooth-variance.R,min_rows does not truncate fractional values or overflow,29,29,29,29
+package,test-smoothing-simulation.R,fixed counts smooth without consuming randomness or changing the estimates,8,8,8,8
+package,test-suppression-report.R,sm_suppression_report is exported with the report signature,2,2,2,2
+package,test-suppression-report.R,sm_suppression_report counts the three denominator tiers,12,12,12,12
+package,test-suppression-report.R,sm_suppression_report supports publisher flags and structural fallback,4,4,4,4
+package,test-suppression-report.R,sm_suppression_report audits hidden denominators without estimation errors,4,4,4,4
+package,test-suppression-report.R,sm_suppression_report works after subgroup-as-site pivoting,3,3,3,3
+package,test-suppression-report.R,sm_suppression_report distinguishes indicator pivot keep_na and drop_row,4,4,4,4
+package,test-suppression-report.R,missing report keys are distinct from a literal missing-value label,14,14,14,14
+package,test-suppression-report.R,canonical report columns retain missing subgroups and declared levels,15,15,15,15
+package,test-suppression-report.R,multi-column keys cannot collide with separators or argument names,8,8,8,8
+package,test-suppression-report.R,report keys retain numeric precision and use typed ordering,5,5,5,5
+package,test-suppression-report.R,report label ordering uses UTF-8 bytes or explicit factor levels,2,2,2,2
+package,test-suppression-report.R,only predicates accepting flags require a publisher marker,24,24,24,24
+package,test-suppression-report.R,grouping by the normalized flag survives a count-only predicate,5,5,5,5
+package,test-suppression-report.R,reports retain hidden pairs but reject observed counts with missing denominators,15,15,15,15
+package,test-suppression-report.R,invalid marker syntax takes precedence over empty aggregate input,6,6,6,6
+package,test-suppression-sensitivity-role.R,drop retains canonical missing rows with explicit status,7,7,7,7
+package,test-suppression-sensitivity-role.R,object acknowledgement records requested versus applied state,7,7,7,7
+package,test-suppression-sensitivity-role.R,upper_bound requires exact acknowledgement and probability 0.5,2,2,2,2
+package,test-suppression-sensitivity-role.R,observed denominator upper_bound is separated variance sensitivity,21,21,21,21
+package,test-suppression-sensitivity-role.R,hidden denominator makes no numeric sensitivity variance claim,6,6,6,6
+package,test-suppression-sensitivity-role.R,D1 sensitivity preserves state provenance but cannot build V or Frechet,8,8,8,8
+package,test-suppression-sensitivity-role.R,ordinary V injection is rejected on sensitivity rows,1,1,1,1
+package,test-suppression-sensitivity-role.R,sensitivity schema fails closed under adversarial provenance mutation,3,3,3,3
+package,test-suppression-sensitivity-role.R,ordinary variance smoothing rejects sensitivity rows,1,1,1,1
+package,test-suppression-sensitivity-role.R,aggregate FPC fails closed when any suppression audit row is retained,1,1,1,1
+package,test-suppression-sensitivity-role.R,suppression report labels sensitivity role and denominator limits,8,8,8,8
+package,test-suppression-sensitivity-role.R,a suppression bound never overwrites an observed denominator,8,8,8,8
+package,test-suppression-sensitivity-role.R,a hidden denominator bound is excluded from observed size summaries,19,19,19,19
+package,test-suppression.R,structural aggregate suppression detection flags NA numerator rows,5,5,5,5
+package,test-suppression.R,publisher flag marks observed rows and keeps structural NA fallback,3,3,3,3
+package,test-suppression.R,suppression_when predicate has highest priority,7,7,7,7
+package,test-suppression.R,"suppression_when validates type, length, and missingness",4,4,4,4
+package,test-suppression.R,suppression_col validates flag types and values,2,2,2,2
+package,test-suppression.R,hidden denominator requires final suppression flag and conservative bound,7,7,7,7
+package,test-suppression.R,wide structural suppression detection is per pivoted indicator,3,3,3,3
+package,test-suppression.R,all five paths distinguish publisher markers from missing numerators,205,205,205,205
+package,test-sur-covariance.R,K=2 SUR count covariance matches a hand calculation,4,4,4,4
+package,test-sur-covariance.R,K=2 student rows and sufficient counts produce identical SUR covariance,4,4,4,4
+package,test-sur-covariance.R,SUR covariance from counts matches residual cross-products,11,11,11,11
+package,test-sur-covariance.R,SUR matrix helper matches count helper and keeps supplied order,6,6,6,6
+package,test-sur-covariance.R,SUR helper constructs multivariate sm_vcov metadata,12,12,12,12
+package,test-sur-covariance.R,Wilson boundary lift changes only boundary diagonals,7,7,7,7
+package,test-sur-covariance.R,SUR matrix helper applies Wilson boundary lift and rejects Agresti-Coull boundary,6,6,6,6
+package,test-sur-covariance.R,Agresti-Coull boundary matrix output is rejected,1,1,1,1
+package,test-sur-covariance.R,SUR helper applies FPC to the full raw matrix,2,2,2,2
+package,test-sur-covariance.R,SUR helper rejects pairwise-infeasible counts,1,1,1,1
+package,test-sur-covariance.R,K=3 exact triple interval rejects pairwise-valid PSD counts with no joint table,11,11,11,11
+package,test-sur-covariance.R,K>=4 sufficient pair counts fail closed while student rows remain supported,8,8,8,8
+package,test-sur-covariance.R,K=3 SUR accepts a singleton feasible triple-count interval,4,4,4,4
+package,test-sur-covariance.R,public student-level SUR rejects one-unit noncensus correction,4,4,4,4
+package,test-sur-covariance.R,public sufficient-count SUR rejects infeasible Bernoulli moments,5,5,5,5
+package,test-sur-covariance.R,two pairs sharing a flattened name retain separate covariance entries,145,145,145,145
+package,test-sur-covariance.R,a prepared row carries its positional pair mapping into SUR,3,3,3,3
+package,test-sur-covariance.R,pairwise and triple bounds tolerate sums above the integer limit,19,19,19,19
+package,test-sur-matrix-correction.R,K=2 hand oracle locks plug-in and corrected whole matrices,7,7,7,7
+package,test-sur-matrix-correction.R,legal K=3 student and count paths match four matrix rules,32,32,32,32
+package,test-sur-matrix-correction.R,correction scales off-diagonals and preserves correlations,4,4,4,4
+package,test-sur-matrix-correction.R,FPC variants and census obey explicit matrix provenance,15,15,15,15
+package,test-sur-matrix-correction.R,constant indicators have zero cross-covariance and named Wilson provenance,29,29,29,29
+package,test-sur-matrix-correction.R,transformed rows retain an intentional raw-matrix diagonal contract,8,8,8,8
+package,test-sur-matrix-correction.R,row validation rejects SUR provenance and scale-contract tampering,4,4,4,4
+package,test-sur-matrix-correction.R,post-construction validation rejects all-row SUR metadata tampering,22,22,22,22
+package,test-sur-matrix-correction.R,Wilson scalar and matrix boundary provenance cannot drift together,6,6,6,6
+package,test-transforms-variance.R,arcsine transform and back-transform are stable at boundaries,7,7,7,7
+package,test-transforms-variance.R,"probability, n, and count guards reject invalid domains",14,14,14,14
+package,test-transforms-variance.R,Anscombe transform uses locked count and n_eff formulas,6,6,6,6
+package,test-transforms-variance.R,logit transform requires interior probabilities,6,6,6,6
+package,test-transforms-variance.R,transform dispatcher returns scale metadata and n_eff,22,22,22,22
+package,test-transforms-variance.R,binomial scalar SE helpers match locked formulas,13,13,13,13
+package,test-transforms-variance.R,scalar SE helpers reject unsupported variance domains,9,9,9,9
+package,test-transforms-variance.R,transformed SE dispatcher returns row var_method labels,12,12,12,12
+package,test-transforms-variance.R,transformed SE dispatcher rejects invalid scale requests,4,4,4,4
+package,test-transforms-variance.R,row var_method validator rejects matrix metadata labels,9,9,9,9
+package,test-transforms-variance.R,FPC supports scalar or aligned populations and valid censuses,16,16,16,16
+package,test-transforms-variance.R,raw binomial scalar helper applies boundary and bias rules,11,11,11,11
+package,test-transforms-variance.R,raw binomial scalar helper handles mixed boundary and interior rows,19,19,19,19
+package,test-transforms-variance.R,boundary and bias validators reject malformed scalar options,13,13,13,13
+package,test-validation-order-contract.R,public validation matrix covers every exported entry point,6,6,6,6
+package,test-validation-order-contract.R,multi-invalid public inputs stop at the locked first condition,182,182,182,182
+package,test-validation-order-contract.R,new argument-specific leaves carry argument locations,7,7,7,7
+package,test-validation-order-contract.R,dedicated public leaves preserve exact expected actual and fix metadata,21,21,21,21
+package,test-validation-order-contract.R,inactive argument enforcement is locked,3,3,3,3
+package,test-vcov-api-surface.R,sm_vcov has one public constructor and three registered methods,14,14,14,14
+package,test-vcov-api-surface.R,sm_vcov public formals remain locked,5,5,5,5
+package,test-vcov-api-surface.R,sm_vcov rejects fractional integer metadata before coercion,24,24,24,24
+package,test-vcov-api-surface.R,sm_vcov accepts whole-number numeric metadata without truncation,7,7,7,7
+package,test-vcov-api-surface.R,sm_vcov integer metadata guards reject non-finite and overflow values,4,4,4,4
+package,test-vcov-api-surface.R,sm_vcov rejects non-character coordinates and empty matrices,13,13,13,13
+package,test-vcov-api-surface.R,sm_vcov reports missing required scale metadata as classed errors,18,18,18,18
+package,test-vcov-api-surface.R,public construction performs one canonical object validation,2,2,2,2
+package,test-vcov-api-surface.R,sm_vcov format print and matrix methods retain their snapshots,6,6,6,6
+package,test-vcov.R,sm_vcov constructs and formats a valid 1x1 binomial covariance,7,7,7,7
+package,test-vcov.R,sm_vcov constructs valid SUR covariance with metadata,5,5,5,5
+package,test-vcov.R,sm_vcov accepts locked non-emitted metadata lexicon values,4,4,4,4
+package,test-vcov.R,sm_vcov constructs valid full-simplex multinomial covariance,4,4,4,4
+package,test-vcov.R,sm_vcov fills missing matrix dimnames from indicator_order,2,2,2,2
+package,test-vcov.R,sm_vcov rejects dimname mismatches,5,5,5,5
+package,test-vcov.R,sm_vcov rejects malformed matrix inputs with stable messages,12,12,12,12
+package,test-vcov.R,sm_vcov rejects malformed indicator order and partial dimnames,4,4,4,4
+package,test-vcov.R,sm_vcov rejects nonsymmetric matrices,3,3,3,3
+package,test-vcov.R,sm_vcov rejects materially non-PSD matrices,6,6,6,6
+package,test-vcov.R,sm_vcov preserves the PSD tolerance boundary,2,2,2,2
+package,test-vcov.R,validate.sm_vcov rejects rank mismatches and simplex violations,3,3,3,3
+package,test-vcov.R,sm_vcov rejects invalid metadata lexicons,4,4,4,4
+package,test-vcov.R,sm_vcov rejects invalid metadata field values,15,15,15,15
+package,test-vcov.R,validate.sm_vcov rejects non-sm_vcov objects,2,2,2,2
+package,test-vcov.R,sm_matrix_rank returns NA for malformed matrix inputs,5,5,5,5
+package,test-vcov.R,print.sm_vcov includes high-level metadata,3,3,3,3
+package,test-vcov.R,public sm_vcov methods reject stale matrix and design metadata,18,18,18,18
+repository,test-article-examples.R,article checks run after their chunk with the reader's objects,3,3,3,3
+repository,test-article-examples.R,"a wrong value, an error and an empty condition are failures",5,5,5,5
+repository,test-article-examples.R,"missing, repeated and unlisted conditions are reported",4,4,4,4
+repository,test-article-examples.R,a check cannot name a chunk that the article does not have,3,3,3,3
+repository,test-article-examples.R,changing the objects shows whether a condition can fail,2,2,2,2
+repository,test-article-examples.R,every listed condition is kept in one place that exists,4,4,4,4
+repository,test-article-examples.R,articles describe their figures and build without dplyr and ggplot2,5,5,5,5
+repository,test-error-classes.R,source and generated docs name only registered condition tokens,4,4,4,4
+repository,test-public-surface.R,"public functions, help pages and the site index list the same names",4,4,4,4
+repository,test-public-surface.R,the expected numbers of pages follow from the lists,3,3,3,3
+repository,test-smoothing-simulation.R,smoothing simulation grid and decision criteria are prespecified,7,7,7,7
+repository,test-smoothing-simulation.R,fast smoothing simulation matches its tolerance fixture,37,37,37,37
+repository,test-smoothing-simulation.R,smoothing simulation preserves RNG kind and seed presence exactly,5,5,5,5
+repository,test-smoothing-simulation.R,simulation candidates remain append-only and cannot stale matching V,15,15,15,15
+repository,test-smoothing-simulation.R,simulation restores the complete RNG configuration on all exits,18,18,18,18
+repository,test-test-architecture.R,every current test file has exactly one primary taxonomy,7,7,7,7
+repository,test-test-architecture.R,durable fixtures have an exact checksum and provenance inventory,15,15,15,15
+repository,test-test-architecture.R,data and regression fixtures have a fail-closed focused manifest,16,16,16,15
+repository,test-test-architecture.R,documentation QA has a nonempty fail-closed budget and stable CLI,43,43,43,43
+repository,test-test-architecture.R,ordinary jobs have zero skips and negative profiles are exact,12,12,12,12
+repository,test-test-architecture.R,"only dplyr, mgcv and the finished figures have approved skips",6,6,6,6
+repository,test-test-architecture.R,the audit writes machine-readable static evidence,26,26,26,26
+repository,test-test-architecture.R,"coverage and timing budgets are exact, complete, and wired",23,23,23,23
+repository,test-test-architecture.R,coverage gate uses the exact integer boundary,14,14,14,14
+repository,test-test-architecture.R,timing gate preserves blocks and aggregates files separately,15,15,15,15
+repository,test-test-architecture.R,audit run controls and CLI parsing are bounded and explicit,35,35,35,35
+repository,test-test-architecture.R,audit result signatures ignore order and RNG restoration is exact,7,7,7,7
+repository,test-test-architecture.R,CI contracts are exact and portable across package boundaries,23,23,23,23
+repository,test-test-architecture.R,CI audit scripts parse without loading optional YAML support,7,7,7,7
+repository,test-test-architecture.R,dependency floors and Matrix policy are frozen exactly,9,9,9,9
+repository,test-test-architecture.R,final workflow topology and job evidence match the contract,76,76,76,76
+repository,test-test-architecture.R,every workflow action is approved and pinned to a full SHA,18,18,18,18
+repository,test-test-architecture.R,R CMD check blocks on devel and separates submission from development,11,11,11,11
+repository,test-test-architecture.R,documentation CI is unified online build-only automation,7,7,7,7
+repository,test-test-architecture.R,Dependabot and schema-export coverage stay explicitly wired,9,9,9,9
+repository,test-test-architecture.R,"optional isolation is CI-only, fresh-process, and restore-safe",13,13,13,13
+repository,test-test-architecture.R,budget audit restores the complete RNG configuration on all exits,18,18,18,18
+repository,test-test-architecture.R,local settings and benchmark outputs stay out of source builds,2,2,2,2

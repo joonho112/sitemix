@@ -62,6 +62,8 @@
   "diag_contract",
   "description",
   "sitemix_role",
+  "sm_design",
+  "sm_design_version",
   "aggregate_case",
   "sampling_relation",
   "denominator_pattern",
@@ -98,10 +100,11 @@ validate.sitemix_estimates <- function(x) {
   }
 
   .sm_validate_sitemix_columns(x)
+  history <- .sm_validate_design(x)
   .sm_validate_sitemix_types(x)
   .sm_validate_sitemix_lexicons(x)
   .sm_validate_sitemix_identity(x)
-  .sm_validate_sitemix_reproducibility(x)
+  .sm_validate_sitemix_reproducibility(x, history = history)
   .sm_validate_sitemix_vcov(x)
   .sm_validate_sitemix_attributes(x)
 
@@ -154,8 +157,67 @@ print.sitemix_estimates <- function(x, ...) {
 #' @noRd
 #' @export
 `[.sitemix_estimates` <- function(x, i, j, ..., drop = FALSE) {
+  validate.sitemix_estimates(x)
   out <- NextMethod("[")
+  if (!is.data.frame(out)) return(out)
+  if (!missing(j) && isTRUE(drop) && ncol(out) == 1L) return(out[[1L]])
+  if (.sm_has_locked_sitemix_schema(out) && !.sm_design_unknown(x)) {
+    .sm_validate_sitemix_identity(out)
+  }
   .sm_restore_sitemix_subset(out, template = x)
+}
+
+# dplyr can assign names after selection without reconstructing the result.
+# A renamed core column turns the estimate into an ordinary report.
+#' @noRd
+#' @export
+`names<-.sitemix_estimates` <- function(x, value) {
+  validate.sitemix_estimates(x)
+  out <- NextMethod()
+  if (anyDuplicated(names(out))) .sm_validate_sitemix_columns(out)
+  if (!.sm_has_locked_sitemix_schema(out) || .sm_design_unknown(x)) {
+    return(.sm_drop_sitemix_contract(out, template = x))
+  }
+
+  # Renaming a matrix into an audit column would bypass coordinate checks.
+  fields <- c("V", "K")
+  if (!identical(match(fields, names(x)), match(fields, names(out)))) {
+    .sm_v_schema_error(
+      "Cannot rename covariance columns on an estimate.",
+      expected = "unchanged V and K names",
+      actual = "renamed V or K"
+    )
+  }
+  fit <- attr(x, "smoothing", exact = TRUE)
+  if (is.list(fit)) {
+    linked <- c(fit$target_column, fit$provenance_column)
+    if (!identical(match(linked, names(x)), match(linked, names(out)))) {
+      .sm_abort_estimate(
+        "Renaming a smoothing result would detach its fitting information.",
+        class = "sitemix_error_estimate_var_method",
+        call = NULL,
+        expected = "unchanged smoothed SE and method names",
+        actual = linked,
+        fix = "Use as.data.frame() before renaming smoothing results for a report."
+      )
+    }
+  }
+  validate.sitemix_estimates(out)
+  out
+}
+
+#' @noRd
+#' @export
+as.data.frame.sitemix_estimates <- function(
+  x,
+  row.names = NULL, # nolint: object_name_linter.
+  optional = FALSE,
+  ...
+) {
+  # Explicit export is available even when the design can no longer be verified.
+  attributes(x) <- list(names = names(x), row.names = attr(x, "row.names"), class = "data.frame")
+  if (!is.null(row.names)) row.names(x) <- row.names
+  x
 }
 
 #' Reconstruct a result after a dplyr verb
@@ -170,11 +232,12 @@ print.sitemix_estimates <- function(x, ...) {
 #' @noRd
 #' @exportS3Method dplyr::dplyr_reconstruct
 dplyr_reconstruct.sitemix_estimates <- function(data, template) {
+  validate.sitemix_estimates(template)
   .sm_restore_sitemix_subset(tibble::as_tibble(data), template = template)
 }
 
 .sm_restore_sitemix_subset <- function(data, template) {
-  if (!.sm_has_locked_sitemix_schema(data)) {
+  if (!.sm_has_locked_sitemix_schema(data) || .sm_design_unknown(template)) {
     return(.sm_drop_sitemix_contract(data, template = template))
   }
 
@@ -183,6 +246,7 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
     "sitemix_estimates",
     setdiff(class(data), "sitemix_estimates")
   )
+  data <- .sm_subset_design(data)
   data <- .sm_realign_subset_vcov(data)
   data <- .sm_refresh_subset_provenance(data, template = template)
   validate.sitemix_estimates(data)
@@ -236,6 +300,14 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
   )
   for (idx in groups) {
     first <- x$V[[idx[[1L]]]]
+    if (!inherits(first, "sm_vcov")) {
+      .sm_v_schema_error(
+        "Each `V` entry must be an `sm_vcov`.",
+        expected = "sm_vcov",
+        actual = paste(class(first), collapse = "/"),
+        row_identity = .sm_row_identity(x, idx[[1L]])
+      )
+    }
     indicators <- x$indicator[idx]
     if (length(indicators) != length(first$indicator_order) ||
         !setequal(indicators, first$indicator_order)) {
@@ -246,11 +318,27 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
         row_identity = .sm_row_identity(x, idx[[1L]])
       )
     }
+    # Reconstruction can follow a mutation as well as a permutation.
+    # Check all copies before overwriting any of their coordinates.
+    if ("K" %in% names(x) && !identical(x$K[idx], rep(length(idx), length(idx)))) {
+      .sm_v_schema_error(
+        "K must match the retained V dimension for every row.",
+        expected = length(idx),
+        actual = unique(x$K[idx])
+      )
+    }
+    for (i in idx[-1L]) {
+      if (!.sm_vcov_value_equal(first, x$V[[i]])) {
+        .sm_v_schema_error(
+          "Repeated V entries disagree before coordinate alignment.",
+          expected = "identical copies of V in the group",
+          actual = "different V entries",
+          row_identity = .sm_row_identity(x, i)
+        )
+      }
+    }
     reordered <- .sm_reorder_vcov_coordinates(first, indicators)
     x$V[idx] <- rep(list(reordered), length(idx))
-    if ("K" %in% names(x)) {
-      x$K[idx] <- rep(as.integer(length(indicators)), length(idx))
-    }
   }
   x
 }
@@ -390,8 +478,8 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
 
   template_keys <- .sm_sitemix_row_keys(template)
   data_keys <- .sm_sitemix_row_keys(x)
-  eligible_keys <- template_keys[smoothing$eligible_rows]
-  eligible <- data_keys %in% eligible_keys
+  eligible_keys <- template_keys[smoothing$eligible_rows, , drop = FALSE]
+  eligible <- vctrs::vec_in(data_keys, eligible_keys)
   smoothing$eligible_rows <- which(eligible)
   smoothing$n_eligible <- as.integer(sum(eligible))
   smoothing$v <- .sm_smoothing_v_fact(x, scale = smoothing$scale, eligible = eligible)
@@ -409,7 +497,7 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
 }
 
 .sm_sitemix_row_keys <- function(x) {
-  paste(x$site_id, x$year, x$indicator, sep = "\r")
+  as.data.frame(x)[.sm_design_key]
 }
 
 .sm_validate_sitemix_columns <- function(x) {
@@ -529,16 +617,7 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
 }
 
 .sm_validate_fpc_columns <- function(x, tol = 1e-10) {
-  columns <- c(
-    "population_size",
-    "sampling_fraction",
-    "fpc_variance_multiplier",
-    "fpc_se_multiplier",
-    "variance_multiplier_applied",
-    "se_multiplier_applied",
-    "sampling_design",
-    "variance_rule"
-  )
+  columns <- .sm_fpc_fields
   present <- columns %in% names(x)
   if (!any(present)) {
     return(invisible(TRUE))
@@ -921,7 +1000,7 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
 }
 
 .sm_validate_sitemix_identity <- function(x) {
-  key <- paste(x$site_id, x$year, x$indicator, sep = "\r")
+  key <- vctrs::vec_group_id(as.data.frame(x)[.sm_design_key])
   if (anyDuplicated(key)) {
     dup <- which(duplicated(key))[1]
     .sm_schema_error(
@@ -933,7 +1012,15 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
   invisible(TRUE)
 }
 
-.sm_validate_sitemix_reproducibility <- function(x, tol = 1e-8) {
+.sm_validate_sitemix_reproducibility <- function(x, tol = 1e-8, history = NULL) {
+  # A fitted SE was checked against its keyed record. Reproduce the original
+  # estimator separately, even if optional audit columns were dropped.
+  if (any(c("se_issued", "se_raw_issued") %in% names(history))) {
+    x <- as.data.frame(x)
+    x$se <- history$se_issued %||% x$se
+    x$se_raw <- history$se_raw_issued %||% x$se_raw
+    x$var_method <- history$var_method_issued
+  }
   for (i in seq_len(nrow(x))) {
     if (.sm_is_suppressed_unavailable_row(x)[[i]]) {
       next
@@ -1059,6 +1146,13 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
   has_v <- "V" %in% names(x)
   has_k <- "K" %in% names(x)
 
+  if (has_v && !has_k && isTRUE(attr(x, "family", exact = TRUE) %in% c("multivariate", "multinomial"))) {
+    .sm_v_schema_error(
+      "Multivariate and multinomial output must retain both V and K.",
+      expected = "both V and K",
+      actual = "V without K"
+    )
+  }
   if (!has_v) {
     return(invisible(TRUE))
   }
@@ -1070,7 +1164,11 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
     )
   }
   if (!is.list(x$V) || length(x$V) != nrow(x)) {
-    .sm_v_schema_error("`V` must be a list-column with one entry per row.")
+    .sm_v_schema_error(
+      "`V` must be a list-column with one entry per row.",
+      expected = paste(nrow(x), "list entries"),
+      actual = paste(paste(class(x$V), collapse = "/"), "of length", length(x$V))
+    )
   }
   for (i in seq_along(x$V)) {
     if (!inherits(x$V[[i]], "sm_vcov")) {
@@ -1095,7 +1193,11 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
   if (has_k) {
     .sm_col_type(x$K, "K", "integer")
     if (anyNA(x$K) || any(x$K <= 0L)) {
-      .sm_v_schema_error("`K` must contain positive integers.")
+      .sm_v_schema_error(
+        "`K` must contain positive integers.",
+        expected = "K > 0",
+        actual = unique(x$K[is.na(x$K) | x$K <= 0L])
+      )
     }
     v_dims <- vapply(x$V, function(v) nrow(v$matrix), integer(1))
     if (!identical(x$K, v_dims)) {
@@ -1514,6 +1616,8 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
       if (!.sm_vcov_value_equal(first, x$V[[row]])) {
         .sm_v_schema_error(
           "`V` must be value-equal within each `(site_id, year)` group.",
+          expected = "identical copies of V in the group",
+          actual = "different V entries",
           row_identity = .sm_row_identity(x, row)
         )
       }
@@ -1521,6 +1625,8 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
     if (has_k && length(unique(x$K[idx])) != 1L) {
       .sm_v_schema_error(
         "`K` must be constant within each `(site_id, year)` group.",
+        expected = "one K per group",
+        actual = unique(x$K[idx]),
         row_identity = .sm_row_identity(x, idx[[1]])
       )
     }
@@ -1645,6 +1751,7 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
     class = "sitemix_error_estimate_var_method",
     expected = expected,
     actual = actual,
+    fix = "Use the original estimates or re-estimate from the source data.",
     row_identity = row_identity
   )
 }
@@ -1655,6 +1762,7 @@ dplyr_reconstruct.sitemix_estimates <- function(data, template) {
     class = "sitemix_error_estimate_vcov_invariant",
     expected = expected,
     actual = actual,
+    fix = "Keep complete groups with their original covariance columns, or export a data frame for reporting.",
     row_identity = row_identity
   )
 }

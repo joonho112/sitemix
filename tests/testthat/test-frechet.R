@@ -314,7 +314,7 @@ test_that("sm_frechet_envelope S3 methods summarize provenance and spread", {
   expect_equal(unique(summary(d1b)$frechet_scope), "heuristic_stress_test")
 })
 
-test_that("sm_frechet_envelope supports K = 1 identified subsets and rejects suppression", {
+test_that("sm_frechet_envelope rejects single indicators and suppression", {
   d1 <- data.frame(
     site_id = c("S1", "S1"),
     year = c(2025L, 2025L),
@@ -331,13 +331,10 @@ test_that("sm_frechet_envelope supports K = 1 identified subsets and rejects sup
       min_n = 1L
     )
   )
-  subset_env <- sitemix::sm_frechet_envelope(
-    estimates,
-    indicator = "absent",
-    population_regime = "d1a"
+  expect_error(
+    sitemix::sm_frechet_envelope(estimates, indicator = "absent", population_regime = "d1a"),
+    class = "sitemix_error_invalid_indicators"
   )
-  expect_equal(dim(subset_env$V_lower_psd[[1]]), c(1L, 1L))
-  expect_equal(subset_env$psd_diagnostics$L_iters, 0L)
 
   suppressed <- d1
   suppressed$c_jt[suppressed$indicator == "absent"] <- NA_integer_
@@ -431,4 +428,19 @@ test_that("Frechet envelope object errors use the generic input branch", {
   expect_s3_class(err, "sitemix_error_frechet_envelope_missing")
   expect_s3_class(err, "sitemix_error_input")
   expect_false(inherits(err, "sitemix_error_adapter"))
+})
+
+test_that("PSD iteration limits are representable positive integers", {
+  d <- data.frame(site_id = "S", year = 2024L, indicator = c("x", "y"), n_jt = 10L, c_jt = c(2L, 6L))
+  x <- quiet_frechet_d1_warning(
+    sm_estimate_from_aggregates(d, "multivariate", sampling_relation = "same_units", vjt = FALSE)
+  )
+  make <- function(value) sm_frechet_envelope(x, population_regime = "d1a", psd_max_iter = value)
+  for (value in list(2^31, 1e10, 2.5, Inf, NA_real_, numeric(), c(1, 2))) {
+    err <- rlang::catch_cnd(make(value))
+    expect_identical(class(err)[1L], "sitemix_error_invalid_psd_max_iter")
+    expect_match(err$message, "`psd_max_iter`", fixed = TRUE)
+    expect_true(length(err$actual) > 0L && nzchar(err$fix))
+  }
+  expect_identical(make(2^31 - 1)$psd_max_iter, .Machine$integer.max)
 })

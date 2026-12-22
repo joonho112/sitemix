@@ -94,7 +94,13 @@ jui_stamp_smoothing <- function(x, overwrite = FALSE, status = "fit") {
   eligible <- rep(TRUE, nrow(x))
   x$se_smoothed <- x$se
   x$var_method_smoothed <- x$var_method
+  if (identical(status, "fit")) {
+    x$var_method_smoothed <- paste(x$var_method, "+ gvf_smooth_loglinear")
+  }
   if (isTRUE(overwrite) && identical(status, "fit")) {
+    # This deliberately stale legacy fit predates issued design records.
+    attr(x, "sm_design") <- NULL
+    attr(x, "sm_design_version") <- NULL
     x$se_pre_smoothing <- x$se
   }
   v_fact <- sitemix:::.sm_smoothing_v_fact(x, "se", eligible)
@@ -113,6 +119,10 @@ jui_stamp_smoothing <- function(x, overwrite = FALSE, status = "fit") {
     v_fact = v_fact,
     status = status
   )
+  # A real step also saves its result in the design record.
+  if (!is.null(attr(x, "sm_design"))) {
+    x <- sitemix:::.sm_record_smoothing_candidate(x, "se_smoothed")
+  }
   x
 }
 

@@ -463,3 +463,71 @@ test_that("public sufficient-count SUR rejects infeasible Bernoulli moments", {
   expect_identical(error$triple_count_upper, -1L)
   expect_identical(error$joint_feasibility, "infeasible")
 })
+
+test_that("two pairs sharing a flattened name retain separate covariance entries", {
+  x <- expand.grid(a = 0:1, b_c = 0:1, a_b = 0:1)
+  x$c <- x$a_b
+  x$site_id <- "S"
+  x$year <- 2024L
+  orders <- indicator_orders(c("a", "b_c", "a_b", "c"))
+  expect_length(orders, 24L)
+  for (labels in orders) {
+    out <- expect_record_moments(x, labels, TRUE)
+    v <- as.matrix(out$V[[1L]])
+    expect_equal(v["a", "b_c"], 0, tolerance = 1e-12)
+    expect_equal(v["a_b", "c"], 1 / 32, tolerance = 1e-12)
+  }
+})
+
+test_that("a prepared row carries its positional pair mapping into SUR", {
+  x <- data.frame(
+    site_id = "S", year = 2024L,
+    a = c(1, 1, 0, 0), b = c(1, 0, 1, 0), a_b = c(1, 0, 0, 1)
+  )
+  labels <- c("a", "b", "a_b")
+  row <- sitemix:::.sm_prepare_counts(x, "multivariate", indicators = labels)
+  expect_identical(anyDuplicated(names(row)), 0L)
+  sur <- sitemix:::.sm_multivariate_sur_from_count_row(row, labels)
+  expect_equal(unname(sur$V_raw), diag(1 / 16, 3L))
+  expect_error(
+    sitemix:::.sm_multivariate_sur_from_count_row(row, rev(labels)),
+    class = "sitemix_error_input_columns"
+  )
+})
+
+test_that("pairwise and triple bounds tolerate sums above the integer limit", {
+  d <- data.frame(
+    site_id = "S", year = 2024L, n_jt = 2000000000L,
+    c_jt_x = 1500000000L, c_jt_y = 1500000000L
+  )
+  for (joint in c(1100000000L, 1200000000L)) {
+    d$c_jt_x_y <- joint
+    out <- sm_estimate_from_counts(d, "multivariate", indicators = c("x", "y"), vjt = TRUE)
+    expect_identical(out$indicator, c("x", "y"))
+    expect_identical(out$theta_raw, c(0.75, 0.75))
+    mat <- as.matrix(out$V[[1L]])
+    expect_identical(dimnames(mat), list(c("x", "y"), c("x", "y")))
+    target <- if (joint == 1100000000L) -6.25e-12 else 1.875e-11
+    expect_lt(abs(mat[1, 2] - target), 1e-20)
+    expect_lt(abs(2e9 * mat[1, 2] - (joint / 2e9 - 0.75^2)), 1e-12)
+    expect_identical(mat[1, 2], mat[2, 1])
+  }
+
+  d$c_jt_x_y <- 999999999L
+  err <- rlang::catch_cnd(sm_estimate_from_counts(d, "multivariate", indicators = c("x", "y")))
+  expect_identical(class(err)[1L], "sitemix_error_input_indicator_count")
+  expect_match(err$message, "lower bound")
+  expect_identical(err$actual, "c_jt_x_y")
+
+  d$c_jt_z <- d$c_jt_x
+  d$c_jt_x_y <- d$c_jt_x_z <- d$c_jt_y_z <- 1200000000L
+  triple <- sm_estimate_from_counts(d, "multivariate", indicators = c("x", "y", "z"), vjt = TRUE)
+  expect_identical(triple$theta_raw, rep(0.75, 3))
+  mat <- as.matrix(triple$V[[1L]])
+  expect_lt(max(abs(mat[lower.tri(mat)] - 1.875e-11)), 1e-20)
+
+  # A contradictory multinomial sum must remain a classified count error.
+  err <- rlang::catch_cnd(sm_estimate_from_counts(d[1:5], "multinomial"))
+  expect_identical(class(err)[1L], "sitemix_error_input_indicator_count")
+  expect_match(err$message, "must sum")
+})

@@ -7,6 +7,8 @@
 *.Rcheck/
 docs/
 ci-artifacts/
+/tools/ci/artifacts/
+/tools/bench/results/
 _book/
 .quarto/
 *_files/
@@ -32,3 +34,11 @@ vignettes/*.html
 *.key
 *.log
 /paper/qa/r-library/
+
+# Hidden folders of local tools
+/.*/
+!/.github/
+
+/diagnosis-book/
+.Renviron
+.Rprofile

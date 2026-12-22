@@ -5,167 +5,224 @@
 #' @encoding UTF-8
 #'
 #' @description
-#' `sm_frechet_envelope()` calculates pairwise Fréchet intervals for
-#' published marginal proportions estimated through the D1 aggregate path.
-#' It also builds covariance matrices for exploring negative and positive
-#' dependence. Read \code{raw_pairwise_intervals} for the pairwise ranges
-#' and \code{projection_diagnostics} before using the matrices. The ranges
-#' have a formal interpretation only under the D1a conditions below.
+#' A school reports how many students were eligible for free or reduced-price
+#' meals and how many were enrolled in SNAP. How much could these groups
+#' overlap? If both counts describe the same students, the function finds
+#' the range of possible overlaps and, under the sampling assumptions
+#' below, the corresponding range of covariances between the proportions.
+#' For counts from different groups it offers a sensitivity analysis.
+#'
+#' @param x A \code{sitemix_estimates} object from
+#'   [sm_estimate_from_aggregates()] with \code{family = "multivariate"}
+#'   (D1). Supply the complete estimates with or without \code{V}.
+#'   Both \code{vjt = TRUE} and \code{vjt = FALSE} are supported.
+#' @param indicator A character vector selecting at least two distinct
+#'   indicators in the order you want them to appear. Each must occur
+#'   exactly once in every site and year, with finite \code{theta_raw}
+#'   and finite, nonnegative \code{se_raw}. The default \code{NULL}
+#'   keeps all indicators in order of first appearance.
+#' @param population_regime Use \code{"d1a"} for proportions based on the
+#'   same sampled units under the conditions below. Use \code{"d1b"} for
+#'   a sensitivity analysis when the units differ or their relationship
+#'   is unknown. Specify one explicitly. The default \code{NULL} raises
+#'   an error.
+#' @param subgroup_conditional_action For \code{"d1b"}, \code{"warn"}
+#'   (default) proceeds with a warning, \code{"allow"} proceeds without
+#'   that warning and \code{"error"} stops. A valid choice has no effect
+#'   for \code{"d1a"}.
+#' @param return_correlations A single logical value. Set to \code{TRUE}
+#'   to arrange the pairwise correlation endpoints in matrices. The
+#'   pairwise table includes these endpoints even at the default,
+#'   \code{FALSE}.
+#' @param psd_method How to adjust a matrix that fails the positive
+#'   semidefinite (PSD) check. The default \code{"higham"} uses
+#'   \code{Matrix::nearPD()} with a fixed diagonal. The alternative,
+#'   \code{"shrink"}, moves the covariances toward zero while retaining
+#'   the variances.
+#' @param psd_tol A positive number, at most
+#'   \code{sqrt(.Machine$double.eps)}. The default is \code{1e-8}.
+#'   For the smallest eigenvalue check, the numerical allowance equals
+#'   this tolerance times the largest absolute eigenvalue plus a small
+#'   term for machine precision. The tolerance also governs convergence.
+#' @param psd_max_iter A positive integer giving the iteration limit for
+#'   each adjustment. The default is \code{100L}.
+#' @param shrink_alpha Weight on the original matrix when mixing it with
+#'   the diagonal matrix of variances. With \code{psd_method = "shrink"},
+#'   the default \code{NULL} searches for the largest weight that passes
+#'   the PSD check, to within \code{psd_tol}. Supply a number in
+#'   \eqn{(0,1]}{(0,1]} to fix the weight. With more than two indicators,
+#'   a fixed weight applies even if the original matrix passes the check.
+#'   With two indicators the matrix stays unchanged. A fixed weight
+#'   requires \code{"shrink"} in either case.
+#' @param ... Optional named arguments to \code{Matrix::nearPD()} for
+#'   \code{"higham"} only. The logical options are \code{base.matrix}
+#'   (default \code{FALSE}), \code{doSym} (\code{FALSE}) and
+#'   \code{doDykstra} (\code{TRUE}). The default \code{posd.tol} is
+#'   \code{psd_tol}, with the same allowed range. For \code{conv.norm.type}
+#'   choose \code{"I"} (default), \code{"F"} or \code{"M"}. Supply each
+#'   at most once. Other options, including changes to the diagonal,
+#'   symmetry checks, iteration limit or output type, are rejected.
 #'
 #' @details
-#' Choose \code{population_regime} to describe how the published
-#' marginals relate to one another:
+#' \strong{The same students (D1a).} Suppose that, of 20 students,
+#' five were eligible for meals and ten were enrolled in SNAP. Anywhere
+#' from zero to five could belong to both groups. With the marginal
+#' proportions fixed at 0.25 and 0.50, the joint proportion \eqn{q}
+#' therefore ranges from 0 to 0.25. If the 20 pairs of outcomes are
+#' independent and identically distributed across students, the plug-in
+#' covariance of the sample proportions is
+#' \eqn{(q - 0.25 \times 0.50)/20}{(q - 0.25 * 0.50)/20}.
+#' Its endpoints are \eqn{-0.00625} and \eqn{0.00625}. This range describes
+#' the uncertainty about overlap at the observed margins. It gives no
+#' confidence level for a population covariance.
 #'
-#' \describe{
-#'   \item{\strong{D1a -- formal common-population}}{The published
-#'     marginals refer to the same sampled units, use one finite denominator
-#'     per site-year, and use the IID plug-in raw-probability variance rule
-#'     without FPC or \code{binomial_bc}, with \code{anscombe = FALSE}
-#'     so that \code{n_eff = n}. These conditions must already be
-#'     recorded by the D1 estimator. Under them, each raw pairwise covariance
-#'     interval is formal. Equal denominator values alone do not establish
-#'     that the marginals describe the same units.}
-#'   \item{\strong{D1b -- subgroup-conditional heuristic}}{The
-#'     published marginals are subgroup-conditional and the envelope
-#'     is a \strong{heuristic stress test}, not a formal bound.
-#'     Requires explicit acknowledgement via
-#'     \code{subgroup_conditional_action = "allow"} (or proceeds
-#'     with a warning under \code{"warn"}); \code{"error"} aborts
-#'     the call. The input must record \code{sampling_relation} as
-#'     \code{"different_units"} or \code{"unknown"}; a same-unit D1a
-#'     input cannot be relabeled as D1b in this call.}
-#' }
+#' Use \code{population_regime = "d1a"} only if the D1 estimates record
+#' \code{sampling_relation = "same_units"} and all the indicators in
+#' each site and year have a common positive denominator \code{n}.
+#' The denominator may differ across sites or years. Equal denominators
+#' alone do not tell us whether the same students contributed to both
+#' counts.
 #'
-#' The function assembles matrices from the lower and upper pairwise
-#' endpoints. For more than two indicators, those matrices need not be
-#' positive semidefinite (PSD), so they are adjusted with
-#' \code{psd_method = "higham"} (using \code{Matrix::nearPD()}) or
-#' \code{"shrink"} (toward the working-independence diagonal). Both
-#' methods preserve the raw-scale diagonal. The resulting matrices are
-#' dependence stress scenarios: they are not multivariate lower or upper
-#' bounds or validated \code{sm_vcov} objects. PSD alone does not establish
-#' that all pairwise entries can arise from a joint binary distribution.
-#' Projection can change a pair's sign, move it outside its raw pairwise
-#' interval, or reverse the elementwise order of the two scenarios.
-#' \code{projection_diagnostics} records these changes.
-#' For \eqn{K \le 2}{K <= 2}, both projected fields are exact identities of
-#' their source corners and no iterative method is attempted. For
-#' \eqn{K > 2}{K > 2}, a fixed \code{shrink_alpha} is applied exactly even
-#' when the source corner is already PSD; an infeasible fixed value errors.
-#' Higham and automatic-shrink nonconvergence also error rather than returning
-#' a partially repaired matrix.
+#' The calculation requires the uncorrected, independent sampling model
+#' above. The original call must have used \code{fpc = NULL},
+#' \code{bias_correction = NULL} and \code{anscombe = FALSE}, with
+#' \code{n_eff = n}. The function checks the original choices, including
+#' a request for \code{"binomial_bc"} even if every proportion was zero
+#' or one. Removing columns cannot change the sampling design. Refit
+#' older estimates that lack this information from the original counts.
 #'
-#' For the formal derivation see
-#' \code{vignette("m7-frechet-envelope-theory", package = "sitemix")}.
-#' Suppressed-missing and suppression-sensitivity rows are rejected at
-#' entry: formal pairwise intervals require complete identified marginals.
+#' \strong{Different or unknown groups (D1b).} Suppose instead that the
+#' two totals refer to different groups of 20 students. The two rates
+#' no longer have a common set of students over which to calculate the
+#' overlap. Record \code{sampling_relation = "different_units"} when
+#' estimating the rates. If you cannot tell, leave it at \code{"unknown"}.
+#' In either case \code{population_regime = "d1b"} treats the correlations
+#' as hypothetical and multiplies each endpoint by the two raw standard
+#' errors. This calculation gives a heuristic range for a sensitivity
+#' analysis. It cannot establish bounds on the actual covariance. A D1
+#' estimate recorded as \code{"same_units"} cannot be relabeled here.
 #'
-#' @param x A D1 aggregate-path \code{sitemix_estimates} object. Both
-#'   \code{vjt = FALSE} and
-#'   \code{vjt = TRUE} outputs are supported; formal D1a validation uses
-#'   the recorded sampling and variance information in rows and, when
-#'   present, matrices.
-#' @param indicator Character vector or \code{NULL} (default
-#'   \code{NULL}). Optional indicators to retain before envelope
-#'   construction. \code{NULL} retains all indicators present in
-#'   \code{x}.
-#' @param population_regime Character scalar. Required regime label.
-#'   One of \code{"d1a"} (formal common-population) or \code{"d1b"}
-#'   (subgroup-conditional heuristic). The default \code{NULL} is rejected;
-#'   supply a regime explicitly. See \emph{Errors}.
-#' @param subgroup_conditional_action Character scalar. Action for
-#'   \code{population_regime = "d1b"}. One of \code{"warn"} (default;
-#'   proceed with a warning), \code{"allow"} (proceed silently), or
-#'   \code{"error"} (abort). Ignored when
-#'   \code{population_regime = "d1a"}.
-#' @param return_correlations Logical scalar. If \code{TRUE}, return
-#'   the raw pairwise Fréchet correlation endpoints as matrices in
-#'   \code{pairwise_correlation_lower} and
-#'   \code{pairwise_correlation_upper}. Defaults to \code{FALSE}; invalid
-#'   values raise the condition documented under \emph{Errors}.
-#' @param psd_method Character scalar. PSD repair method: \code{"higham"}
-#'   (default; \code{Matrix::nearPD()}) or \code{"shrink"} (line search toward
-#'   the working-independence diagonal).
-#' @param psd_tol Positive numeric scalar. Relative PSD tolerance for the
-#'   smallest eigenvalue and projection convergence. Eigenvalue checks scale
-#'   this value by the matrix eigenvalue scale, with a machine-range absolute
-#'   floor. Must not exceed \code{sqrt(.Machine$double.eps)} so that this
-#'   numerical allowance cannot relabel materially indefinite matrices as PSD.
-#'   Defaults to \code{1e-8}.
-#' @param psd_max_iter Positive integer scalar. Maximum iterations
-#'   for the PSD repair algorithm. Defaults to \code{100L}.
-#' @param shrink_alpha Positive numeric scalar in \eqn{(0, 1]}{(0, 1]}
-#'   or \code{NULL} (default \code{NULL}). Weight on the source corner
-#'   when mixing it with the independence diagonal. For \eqn{K > 2}{K > 2},
-#'   a supplied value is used exactly; \code{NULL} searches for the largest
-#'   weight that yields a PSD matrix. With \eqn{K \le 2}{K <= 2}, the
-#'   corners are returned unchanged. A supplied weight requires
-#'   \code{psd_method = "shrink"} even in that case.
-#' @param ... Additional arguments forwarded to
-#'   \code{Matrix::nearPD()} when \code{psd_method = "higham"}:
-#'   \code{base.matrix}, \code{doSym}, \code{doDykstra},
-#'   \code{posd.tol}, and \code{conv.norm.type}. Arguments that conflict with
-#'   the required diagonal, tolerance, iteration, symmetry, or output
-#'   settings are rejected.
+#' \strong{Selecting indicators.} Suppose the table also reports WIC
+#' enrollment. To study just the first two rates, pass the full result
+#' and use \code{indicator = c("frpm", "snap")}. Subsetting the rows
+#' by hand can leave an incomplete covariance matrix. The function
+#' checks the original estimates, including their denominators and any
+#' matrices, before selecting indicators.
 #'
-#' @return An \code{sm_frechet_envelope} list object with the
-#'   following fields:
+#' Neither calculation accepts a suppressed count or a value supplied
+#' for suppression sensitivity, even for an indicator you intend to
+#' omit. The option \code{suppression = "drop"} keeps the row. Exclude
+#' the affected site-years or indicators from the source table and
+#' re-estimate with at least two fully observed indicators in every
+#' remaining site and year.
+#'
+#' \strong{Which standard errors enter the calculation?} All covariances
+#' here are on the proportion scale, even if the original \code{V} is
+#' on a transformed scale. The function ignores off-diagonal entries of
+#' \code{V} and warns if they exceed the numerical tolerance in magnitude.
+#'
+#' D1a computes each variance as \eqn{p(1-p)/n} from the observed
+#' proportion \eqn{p} and common denominator \eqn{n}. If either proportion
+#' is zero or one, the covariance range collapses to zero and the
+#' correlation is undefined. A positive standard error used to report a
+#' boundary proportion leaves this range unchanged.
+#'
+#' D1b uses the current \code{se_raw} values. If a correlation is
+#' undefined, both covariance endpoints are set to zero by convention.
+#' After [sm_smooth_variance()], replacing \code{se} alone leaves both
+#' calculations unchanged. Replacing \code{se_raw} can change the D1b
+#' diagonal and covariance range. Use the original estimates to recover
+#' the original D1b results.
+#'
+#' \strong{From pairs to matrices.} For each site and year the function
+#' forms one matrix using all the lower covariance endpoints and another
+#' using all the upper endpoints. With two indicators there is just one
+#' pair. Both matrices are returned unchanged, with zero iterations,
+#' regardless of the adjustment requested.
+#'
+#' With three or more indicators the pairwise endpoints may be
+#' incompatible. For example, if three indicators each have proportion
+#' one half, each pair could have no overlap. All three pairs cannot
+#' have no overlap at once. Their counts would add to more than the
+#' number of students.
+#'
+#' A covariance matrix must be positive semidefinite. By default the
+#' function leaves a matrix that passes this check unchanged. Otherwise
+#' it adjusts the matrix while preserving the variances. A fixed
+#' \code{shrink_alpha} is the exception described above. Either method
+#' stops if it fails to converge or the result fails the PSD check.
+#'
+#' The resulting matrices describe two dependence scenarios. Passing
+#' the PSD check does not guarantee that any set of binary outcomes
+#' could produce the matrix. An adjustment can change the sign of a
+#' covariance, move it outside its original interval or reverse the order
+#' of the two scenarios for that pair. Use \code{raw_pairwise_intervals}
+#' for a pair and \code{projection_diagnostics} to see what changed.
+#'
+#' @return A list of class \code{sm_frechet_envelope}. Each list of
+#'   matrices has one entry per site and year. Use \code{site_keys} to
+#'   match entries to sites and years.
 #'   \describe{
-#'     \item{\code{raw_pairwise_intervals}}{One row per site-year and
-#'       indicator pair, with raw pairwise joint-probability, correlation,
-#'       and covariance interval endpoints. The covariance scale is raw
-#'       probability. The row-level \code{interval_scope} distinguishes
-#'       formal D1a intervals from D1b heuristic ranges.}
-#'     \item{\code{V_independence}}{List of per-site-year
-#'       raw-scale covariance matrices. For formal D1a this is the IID
-#'       plug-in diagonal, not the transformed row \code{V}.}
+#'     \item{\code{raw_pairwise_intervals}}{One row per site, year and
+#'       indicator pair. The columns \code{indicator_1} and
+#'       \code{indicator_2} identify the pair. The table gives the two
+#'       proportions, the endpoints for joint probability, correlation
+#'       and covariance, and the interpretation in \code{interval_scope}.
+#'       In D1a, \code{n_common} gives the shared denominator. In D1b it
+#'       is \code{NA}, even when the denominators happen to agree.}
+#'     \item{\code{V_independence}}{Diagonal matrices with entries
+#'       \eqn{p(1-p)/n} for D1a and \code{se_raw^2} for D1b.}
 #'     \item{\code{unprojected_negative_dependence_corner},
-#'       \code{unprojected_positive_dependence_corner}}{Lists of matrices
-#'       assembled from the raw pairwise covariance endpoints before PSD
-#'       projection. They are corners, not globally ordered covariance bounds.}
+#'       \code{unprojected_positive_dependence_corner}}{Matrices assembled
+#'       from the lower and upper covariance endpoints, respectively,
+#'       before any adjustment.}
 #'     \item{\code{projected_negative_dependence_stress},
-#'       \code{projected_positive_dependence_stress}}{Lists of PSD-projected
-#'       corner stress scenarios. They are not lower/upper bounds.}
+#'       \code{projected_positive_dependence_stress}}{The corresponding
+#'       matrices after the PSD check and any adjustment. These ordinary
+#'       matrices are for sensitivity analyses. They provide no multivariate
+#'       bounds and carry none of the design information of [sm_vcov()]
+#'       objects.}
 #'     \item{\code{pairwise_correlation_lower},
-#'       \code{pairwise_correlation_upper}}{Lists of raw pairwise correlation
-#'       endpoint matrices when \code{return_correlations = TRUE}. Both slots
-#'       are always present on the object; they are \code{NULL} otherwise.}
-#'     \item{\code{projection_diagnostics}}{A table with
-#'       one row per site-year and stress scenario. Rows record estimate and
-#'       covariance scales; method, status, attempted/converged state and
-#'       iterations; relative and realized absolute tolerances; before/after
-#'       eigenvalue scales and minima; requested/applied shrinkage; raw and
-#'       projected norms and distances; and diagonal, symmetry, PSD,
-#'       sign changes, scenario ordering, and departures from raw intervals.}
-#'     \item{\code{site_keys}}{Site-year identifier mapping for the
-#'       list slots.}
-#'     \item{\code{call}}{The function call as captured by
-#'       \code{match.call()}.}
-#'     \item{\code{population_regime}}{Character scalar; the regime
-#'       label passed to \code{population_regime}.}
-#'     \item{\code{frechet_scope}}{Character scalar; either formal raw
-#'       pairwise intervals or a heuristic D1b stress range.}
-#'     \item{\code{covariance_scale}, \code{projected_scenario_role}}{
-#'       The covariance scale and the interpretation of projected matrices.}
+#'       \code{pairwise_correlation_upper}}{Matrices of the original
+#'       pairwise correlation endpoints when \code{return_correlations = TRUE}.
+#'       Both fields are \code{NULL} otherwise.}
+#'     \item{\code{projection_diagnostics}}{One row per site, year and
+#'       scenario. Check \code{projection_attempted}, \code{sign_changes},
+#'       \code{raw_interval_violations} and \code{projected_order_reversals}.
+#'       The table also reports scales, method, status, convergence,
+#'       iterations, relative and absolute tolerances, eigenvalue scales
+#'       and minima before and after adjustment, requested and applied
+#'       weights, matrix norms, distances and checks on the diagonal,
+#'       symmetry and positive semidefiniteness.}
+#'     \item{\code{site_keys}, \code{call}}{The site and year for each
+#'       matrix name and the original call as returned by \code{match.call()}.}
+#'     \item{\code{population_regime}, \code{frechet_scope}}{The regime
+#'       requested and whether the pairwise calculation gives formal
+#'       intervals or a heuristic range.}
+#'     \item{\code{covariance_scale}, \code{projected_scenario_role}}{The
+#'       raw scale and the role of the projected matrices in a sensitivity
+#'       analysis.}
 #'     \item{\code{psd_method}, \code{psd_tol}, \code{psd_max_iter},
-#'       \code{shrink_alpha}, \code{projection_config}}{
-#'       PSD repair settings actually applied.}
+#'       \code{shrink_alpha}, \code{projection_config}}{The requested
+#'       method, tolerance, iteration limit, weight and settings. The
+#'       diagnostics show whether an adjustment was needed.}
 #'     \item{\code{V_lower_raw}, \code{V_upper_raw},
 #'       \code{V_lower_psd}, \code{V_upper_psd}, \code{R_lower},
-#'       \code{R_upper}}{Deprecated compatibility aliases for the
-#'       matrix fields above. New code should not use these names because
-#'       projected matrices are not bounds.}
-#'     \item{\code{psd_diagnostics}}{Deprecated one-row-per-site-year wide
-#'       compatibility table. New code should use
-#'       \code{projection_diagnostics}.}
+#'       \code{R_upper}}{Deprecated names for the original covariance
+#'       matrices, projected scenarios and correlation matrices, in that order.}
+#'     \item{\code{psd_diagnostics}}{Deprecated table with one row per site
+#'       and year. Use \code{projection_diagnostics} for the two scenarios.}
 #'   }
 #'
 #' @section Errors:
 #' Omitting \code{population_regime} raises
-#' \code{sitemix_error_population_regime_required}. Other invalid regime
-#' values raise \code{sitemix_error_invalid_population_regime}.
-#' Invalid \code{return_correlations} values raise
-#' \code{sitemix_error_invalid_return_correlations}.
+#' \code{sitemix_error_population_regime_required}.
+#'
+#' \code{sitemix_error_invalid_population_regime} indicates an invalid
+#' choice or a conflict with the sampling information.
+#'
+#' \code{sitemix_error_invalid_return_correlations} indicates that
+#' \code{return_correlations} was invalid.
 #'
 #' @references
 #' Fréchet, M. (1951). Sur les tableaux de corrélation dont les
@@ -174,64 +231,64 @@
 #'
 #' Hoeffding, W. (1994). Scale-Invariant Correlation Theory. In
 #' N. I. Fisher and P. K. Sen (Eds.), \emph{The Collected Works of
-#' Wassily Hoeffding} (pp. 57--107). Springer.
-#' doi:10.1007/978-1-4612-0865-5_4. (English reprint of the 1940 original.)
+#' Wassily Hoeffding} (pp. 57--107). Springer. English translation
+#' of the 1940 original. \doi{10.1007/978-1-4612-0865-5_4}.
 #'
 #' Nelsen, R. B. (2006). \emph{An Introduction to Copulas} (2nd
-#' ed.). Springer.
+#' ed.). Springer. See Theorem 2.2.3 and Section 2.5 for the pairwise
+#' bounds. \doi{10.1007/0-387-28678-0}.
 #'
 #' Higham, N. J. (2002). Computing the nearest correlation matrix---a
 #' problem from finance. \emph{IMA Journal of Numerical Analysis},
-#' \bold{22}(3), 329--343. doi:10.1093/imanum/22.3.329.
+#' \bold{22}(3), 329--343. \doi{10.1093/imanum/22.3.329}.
+#' Algorithm 3.3 concerns correlation matrices. Here \code{Matrix::nearPD()}
+#' retains the supplied covariance diagonal.
 #'
 #' @seealso
-#' \itemize{
-#'   \item \code{\link[=sm_estimate_from_aggregates]{sm_estimate_from_aggregates()}}
-#'     for the D1 estimator producing the working-independence \code{V}.
-#'   \item \code{\link[=sm_vcov]{sm_vcov()}} for covariance objects and
-#'     their \code{vcov_scale} field.
-#'   \item \code{vignette("a7-variance-smoothing-and-frechet")} for the
-#'     applied walkthrough.
-#'   \item \code{vignette("m7-frechet-envelope-theory")} for the formal
-#'     derivation and D1a / D1b distinction.
-#' }
+#' [sm_plot_frechet()] to plot the range for each site.
+#'
+#' \code{vignette("a7-variance-smoothing-and-frechet")} for an applied
+#' example.
+#'
+#' \code{vignette("m7-frechet-envelope-theory")} for the
+#' derivation and assumptions.
 #'
 #' @examples
-#' \dontshow{set.seed(1L)}
-#' # D1 example using bundled counts as a synthetic aggregate slice
-#' counts_path <- system.file(
-#'   "extdata", "prek_sim_counts.rds",
-#'   package = "sitemix", mustWork = TRUE
-#' )
-#' counts <- readRDS(counts_path)
+#' library(sitemix)
 #'
-#' # Build a tiny D1 input: two marginals (frpm, snap), one year
-#' d1 <- counts[counts$year == 2024, ]
-#' d1_long <- rbind(
-#'   data.frame(
-#'     site_id   = d1$site_id, year = d1$year,
-#'     indicator = "frpm",
-#'     c_jt      = d1$c_jt_frpm, n_jt = d1$n_jt
-#'   ),
-#'   data.frame(
-#'     site_id   = d1$site_id, year = d1$year,
-#'     indicator = "snap",
-#'     c_jt      = d1$c_jt_snap, n_jt = d1$n_jt
-#'   )
+#' # A published table counts the students eligible for meals and those enrolled
+#' # in SNAP. It leaves out how many are in both groups.
+#' counts <- readRDS(
+#'   system.file("extdata", "prek_sim_counts.rds", package = "sitemix")
 #' )
+#' published <- subset(
+#'   counts,
+#'   year == 2024,
+#'   select = c(site_id, year, n_jt, c_jt_frpm, c_jt_snap)
+#' )
+#' head(published, 3)
 #'
+#' # The call warns that it sets the covariances to zero.
 #' est <- sm_estimate_from_aggregates(
-#'   d1_long, family = "multivariate",
-#'   indicator_col = "indicator",
+#'   published,
+#'   family = "multivariate",
 #'   sampling_relation = "same_units",
 #'   vjt = TRUE
 #' )
-#' env <- sm_frechet_envelope(est, population_regime = "d1a")
-#' class(env)
-#' env$psd_method
-#' head(env$raw_pairwise_intervals)
-#' head(env$projection_diagnostics)
 #'
+#' # Which covariances do the two counts allow?
+#' envelope <- sm_frechet_envelope(est, population_regime = "d1a")
+#' ranges <- envelope$raw_pairwise_intervals
+#' head(
+#'   ranges[c(
+#'     "site_id", "n_common",
+#'     "pairwise_covariance_lower", "pairwise_covariance_upper"
+#'   )],
+#'   3
+#' )
+#'
+#' # The covariance matrix at S001 with the smallest covariance
+#' envelope$projected_negative_dependence_stress[["S001::2024"]]
 #' @family covariance
 #' @export
 sm_frechet_envelope <- function(
@@ -246,9 +303,18 @@ sm_frechet_envelope <- function(
   shrink_alpha = NULL,
   ...
 ) {
-  .sm_validate_frechet_x(x)
-  indicators <- .sm_resolve_frechet_indicators(x, indicator)
+  .sm_validate_frechet_x(x, population_regime)
   population_regime <- .sm_validate_frechet_population_regime(population_regime)
+
+  # Validate the complete object, including any V and every original
+  # denominator, before selecting rows on an unclassed working table.
+  work <- as.data.frame(x)
+  locations <- vctrs::vec_group_loc(work[c("site_id", "year")])
+  groups <- locations$loc[.sm_order_group_keys(locations$key)]
+  .sm_validate_frechet_regime_provenance(x, population_regime, groups)
+  indicators <- .sm_resolve_frechet_indicators(work, indicator)
+  groups <- .sm_frechet_select_groups(work, groups, indicators)
+
   subgroup_conditional_action <- .sm_public_choice(
     subgroup_conditional_action,
     c("warn", "allow", "error"),
@@ -269,35 +335,17 @@ sm_frechet_envelope <- function(
     .sm_abort_argument(
       "`shrink_alpha` is only meaningful when `psd_method = \"shrink\"`.",
       class = "sitemix_error_invalid_shrink_alpha",
+      call = NULL,
       expected = "NULL for the Higham method",
       actual = as.character(shrink_alpha),
       fix = "Set `shrink_alpha = NULL` or use `psd_method = \"shrink\"`."
     )
   }
-  .sm_validate_frechet_regime_provenance(
-    x = x,
-    population_regime = population_regime,
-    indicators = indicators
-  )
   .sm_handle_frechet_population_regime(
     population_regime = population_regime,
     subgroup_conditional_action = subgroup_conditional_action
   )
 
-  work <- x[x$indicator %in% indicators, , drop = FALSE]
-  work <- work[!.sm_is_suppressed_drop_row(work), , drop = FALSE]
-  work <- work[is.finite(work$theta_raw) & is.finite(work$se_raw) & work$se_raw >= 0, , drop = FALSE]
-  if (nrow(work) == 0L) {
-    .sm_abort_argument(
-      "`sm_frechet_envelope()` requires at least one retained finite D1 row.",
-      class = "sitemix_error_invalid_indicators",
-      expected = "finite D1 marginal rows",
-      actual = "zero retained rows",
-      fix = "Drop suppressed rows or select indicators with finite estimates."
-    )
-  }
-
-  groups <- split(seq_len(nrow(work)), paste(work$site_id, work$year, sep = "\r"))
   site_keys <- vector("list", length(groups))
   site_names <- character(length(groups))
   site_results <- vector("list", length(groups))
@@ -307,6 +355,7 @@ sm_frechet_envelope <- function(
     .sm_abort_argument(
       "Additional `nearPD()` arguments are only available for the Higham method.",
       class = "sitemix_error_invalid_psd_method",
+      call = NULL,
       expected = "no `...` arguments when `psd_method = \"shrink\"`",
       actual = names(dots) %||% "unnamed arguments",
       fix = "Remove `...` or use `psd_method = \"higham\"`."
@@ -460,8 +509,8 @@ new_sm_frechet_envelope <- function(
 #' @noRd
 #' @export
 format.sm_frechet_envelope <- function(x, n = 6L, verbose = FALSE, ...) {
-  .sm_validate_frechet_envelope_object(x)
-  diagnostics <- summary(x)
+  # The concrete summary method validates the complete envelope once per call.
+  diagnostics <- summary.sm_frechet_envelope(x)
   requested_n <- if (length(n) == 1L && is.finite(n)) as.integer(n) else nrow(diagnostics)
   n_show <- if (isTRUE(verbose)) nrow(diagnostics) else min(requested_n, nrow(diagnostics))
   n_show <- max(0L, n_show)
@@ -830,13 +879,13 @@ summary.sm_frechet_envelope <- function(object, ...) {
 
     site_intervals <- intervals[intervals$site_key == key, , drop = FALSE]
     expected_pairs <- if (K < 2L) 0L else choose(K, 2L)
-    actual_pair_labels <- paste(site_intervals$indicator_1, site_intervals$indicator_2, sep = "\r")
-    expected_pair_labels <- if (K < 2L) {
-      character()
+    pair_index <- if (K < 2L) {
+      matrix(integer(), nrow = 2L)
     } else {
-      pair_index <- utils::combn(seq_len(K), 2L)
-      paste(indicators[pair_index[1L, ]], indicators[pair_index[2L, ]], sep = "\r")
+      utils::combn(seq_len(K), 2L)
     }
+    pair_labels_ok <- identical(site_intervals$indicator_1, indicators[pair_index[1L, ]]) &&
+      identical(site_intervals$indicator_2, indicators[pair_index[2L, ]])
     interval_order_ok <- all(is.finite(site_intervals$p_1)) &&
       all(is.finite(site_intervals$p_2)) &&
       all(site_intervals$p_1 >= 0 & site_intervals$p_1 <= 1) &&
@@ -849,10 +898,10 @@ summary.sm_frechet_envelope <- function(object, ...) {
           site_intervals$pairwise_correlation_lower <= site_intervals$pairwise_correlation_upper
       )
     if (nrow(site_intervals) != expected_pairs ||
-        !identical(actual_pair_labels, expected_pair_labels) || !interval_order_ok ||
-        any(site_intervals$interval_scale != "raw_probability") ||
-        any(as.character(site_intervals$site_id) != as.character(x$site_keys$site_id[[i]])) ||
-        any(as.integer(site_intervals$year) != as.integer(x$site_keys$year[[i]]))) {
+          !pair_labels_ok || !interval_order_ok ||
+          any(site_intervals$interval_scale != "raw_probability") ||
+          any(as.character(site_intervals$site_id) != as.character(x$site_keys$site_id[[i]])) ||
+          any(as.integer(site_intervals$year) != as.integer(x$site_keys$year[[i]]))) {
       .sm_abort_frechet_object(
         "Raw pairwise intervals failed pair alignment, ordering, or scale validation.",
         paste0(expected_pairs, " ordered raw-probability pairs for ", key),
@@ -1426,7 +1475,7 @@ summary.sm_frechet_envelope <- function(object, ...) {
   )
 }
 
-.sm_validate_frechet_x <- function(x) {
+.sm_validate_frechet_x <- function(x, population_regime) {
   if (!inherits(x, "sitemix_estimates")) {
     .sm_abort_input(
       "`x` must be a `sitemix_estimates` object.",
@@ -1436,6 +1485,7 @@ summary.sm_frechet_envelope <- function(object, ...) {
       fix = "Call `sm_estimate_from_aggregates(..., family = \"multivariate\")` first."
     )
   }
+  .sm_require_design(x, population_regime = population_regime)
   validate.sitemix_estimates(x)
   sensitivity <- if ("estimate_status" %in% names(x)) {
     x$estimate_status == "suppression_sensitivity"
@@ -1448,7 +1498,10 @@ summary.sm_frechet_envelope <- function(object, ...) {
       class = "sitemix_error_suppression_sensitivity_excluded",
       expected = "identified D1 marginals only",
       actual = paste0(sum(sensitivity), " suppression-sensitivity row(s)"),
-      fix = "Use `suppression = \"drop\"` and a complete identified indicator set; consume separated sensitivity fields outside the Frechet API."
+      fix = paste0(
+        "Refit with fully observed, identified marginals after excluding affected site-years ",
+        "or indicators. Dropping a suppressed estimate alone leaves the row in the input."
+      )
     )
   }
   suppressed_missing <- if ("estimate_status" %in% names(x)) {
@@ -1462,7 +1515,10 @@ summary.sm_frechet_envelope <- function(object, ...) {
       class = "sitemix_error_invalid_indicators",
       expected = "complete identified D1 marginals in every site-year group",
       actual = paste0(sum(suppressed_missing), " suppressed-missing row(s)"),
-      fix = "Provide identified marginals for the full indicator set before computing a formal Frechet envelope."
+      fix = paste0(
+        "Refit with fully observed, identified marginals after excluding affected site-years ",
+        "or indicators. Keep at least two indicators in every remaining site-year."
+      )
     )
   }
   if (!identical(attr(x, "family", exact = TRUE), "multivariate") ||
@@ -1484,14 +1540,15 @@ summary.sm_frechet_envelope <- function(object, ...) {
 .sm_resolve_frechet_indicators <- function(x, indicator) {
   observed <- unique(x$indicator)
   if (is.null(indicator)) {
-    return(observed)
+    indicator <- observed
   }
-  if (!is.character(indicator) || length(indicator) < 1L || anyNA(indicator) || any(indicator == "") || anyDuplicated(indicator)) {
+  if (!is.character(indicator) || !is.null(dim(indicator)) || !length(indicator) ||
+        anyNA(indicator) || any(indicator == "") || anyDuplicated(indicator)) {
     .sm_abort_argument(
       "`indicator` must be NULL or one or more distinct D1 indicators.",
       class = "sitemix_error_invalid_indicator",
       expected = "NULL or distinct indicator labels",
-      actual = as.character(indicator),
+      actual = if (is.character(indicator)) indicator else class(indicator),
       fix = "Pass labels present in `x$indicator`."
     )
   }
@@ -1505,7 +1562,36 @@ summary.sm_frechet_envelope <- function(object, ...) {
       fix = paste0("Missing: ", .sm_cli_collapse(missing, quote = TRUE), ".")
     )
   }
-  indicator
+  if (length(indicator) < 2L) {
+    .sm_abort_argument(
+      "`indicator` must select at least two distinct D1 indicators for a pair.",
+      class = "sitemix_error_invalid_indicators",
+      expected = "at least two distinct indicators",
+      actual = indicator,
+      fix = "Select two or more identified indicators or inspect a single estimate directly."
+    )
+  }
+  unname(indicator)
+}
+
+.sm_frechet_select_groups <- function(work, groups, indicators) {
+  lapply(groups, function(idx) {
+    labels <- work$indicator[idx]
+    selected <- idx[match(indicators, labels)]
+    if (anyNA(selected) || anyDuplicated(labels) ||
+          any(!is.finite(work$theta_raw[selected])) ||
+          any(!is.finite(work$se_raw[selected])) || any(work$se_raw[selected] < 0)) {
+      .sm_abort_argument(
+        "Each site-year must contain every selected `indicator` exactly once.",
+        class = "sitemix_error_invalid_indicators",
+        expected = indicators,
+        actual = labels,
+        row_identity = list(site_id = work$site_id[idx[1L]], year = work$year[idx[1L]]),
+        fix = "Supply complete, finite D1 estimates for the same indicators in every site-year."
+      )
+    }
+    selected
+  })
 }
 
 .sm_validate_frechet_population_regime <- function(population_regime) {
@@ -1526,7 +1612,7 @@ summary.sm_frechet_envelope <- function(object, ...) {
   )
 }
 
-.sm_validate_frechet_regime_provenance <- function(x, population_regime, indicators) {
+.sm_validate_frechet_regime_provenance <- function(x, population_regime, groups) {
   sampling_relation <- attr(x, "sampling_relation", exact = TRUE)
   d1_regime <- attr(x, "d1_regime", exact = TRUE)
   by_group <- attr(x, "d1_regime_by_group", exact = TRUE)
@@ -1542,7 +1628,8 @@ summary.sm_frechet_envelope <- function(object, ...) {
   }
 
   if (identical(population_regime, "d1b")) {
-    if (identical(sampling_relation, "same_units") || identical(d1_regime, "D1a")) {
+    if (!(identical(sampling_relation, "different_units") && identical(d1_regime, "D1b")) &&
+          !(identical(sampling_relation, "unknown") && identical(d1_regime, "unknown"))) {
       abort_provenance(
         "`population_regime = \"d1b\"` conflicts with the D1 sampling provenance.",
         "sampling_relation = different_units or unknown",
@@ -1556,7 +1643,7 @@ summary.sm_frechet_envelope <- function(object, ...) {
 
   if (!identical(sampling_relation, "same_units") || !identical(d1_regime, "D1a")) {
     abort_provenance(
-      "Formal D1a pairwise intervals require explicit same-unit provenance.",
+      "Formal D1a pairwise intervals require explicit `same_units` provenance.",
       "sampling_relation = same_units and d1_regime = D1a",
       paste0("sampling_relation = ", sampling_relation %||% "<missing>",
              ", d1_regime = ", d1_regime %||% "<missing>"),
@@ -1568,55 +1655,70 @@ summary.sm_frechet_envelope <- function(object, ...) {
     "site_id", "year", "sampling_relation", "denominator_pattern", "d1_regime"
   )
   if (!is.data.frame(by_group) || !all(required_group_fields %in% names(by_group)) ||
-      any(by_group$sampling_relation != "same_units") ||
-      any(by_group$denominator_pattern != "common") ||
-      any(by_group$d1_regime != "D1a")) {
+        !isTRUE(all(by_group$sampling_relation == "same_units")) ||
+        !isTRUE(all(by_group$denominator_pattern == "common")) ||
+        !isTRUE(all(by_group$d1_regime == "D1a"))) {
     abort_provenance(
-      "Formal D1a pairwise intervals require compatible per-group provenance.",
+      "Formal D1a pairwise intervals require same units and a common denominator in every original group.",
       "every group marked same_units / common / D1a",
-      if (is.data.frame(by_group)) paste(names(by_group), collapse = ", ") else "missing d1_regime_by_group",
-      "Rebuild the complete D1 estimates rather than editing regime attributes after construction."
+      if (is.data.frame(by_group)) unique(by_group$denominator_pattern) else "missing d1_regime_by_group",
+      "Check all original marginal denominators before selecting any indicators."
     )
   }
 
-  work <- x[x$indicator %in% indicators, , drop = FALSE]
-  group_id <- paste(work$site_id, work$year, sep = "\r")
-  common_finite_n <- vapply(
-    split(work$n, group_id),
-    function(n) length(unique(n)) == 1L && all(is.finite(n)) && all(n > 0),
-    logical(1)
-  )
-  if (!all(common_finite_n) || any(!is.finite(work$n_eff)) || any(work$n_eff != work$n)) {
+  # Requests survive even when no selected cell received the correction.
+  design <- attr(x, "sm_design", exact = TRUE)
+  if (isTRUE(design$fpc)) {
+    abort_provenance(
+      "FPC is incompatible with formal D1a covariance intervals.",
+      "independent sampling without an FPC", "FPC",
+      "Retain the finite-population design and report its marginal estimates without formal D1a intervals."
+    )
+  }
+  if (identical(design$bias_correction, "binomial_bc")) {
+    abort_provenance(
+      "The requested binomial_bc correction precludes formal D1a covariance intervals.",
+      "uncorrected IID plug-in variance", "binomial_bc",
+      "Use uncorrected marginal estimates only if the IID plug-in model is appropriate."
+    )
+  }
+  if (isTRUE(design$anscombe)) {
+    abort_provenance(
+      "The Anscombe transformation is incompatible with formal D1a covariance intervals.",
+      "anscombe = FALSE", "anscombe = TRUE",
+      "Re-estimate with anscombe = FALSE for the unadjusted IID analysis."
+    )
+  }
+
+  common_finite_n <- vapply(groups, function(idx) {
+    n <- x$n[idx]
+    length(unique(n)) == 1L && all(is.finite(n)) && all(n > 0)
+  }, logical(1))
+  if (!all(common_finite_n) || any(!is.finite(x$n_eff)) || any(x$n_eff != x$n)) {
     abort_provenance(
       "Formal D1a pairwise intervals require one finite IID denominator per site-year.",
-      "common finite n with n_eff = n in every selected group",
+      "common finite n with n_eff = n in every group",
       paste0("compatible groups = ", sum(common_finite_n), "/", length(common_finite_n)),
-      "Use `population_regime = \"d1b\"` only for an explicitly heuristic analysis, or supply compatible D1a denominators."
+      "Check the original denominator for every marginal and use unadjusted IID estimates."
     )
   }
 
-  has_fpc <- ("population_size" %in% names(work) && any(!is.na(work$population_size))) ||
-    ("sampling_design" %in% names(work) && any(work$sampling_design != "not_specified"))
-  has_bc <- any(grepl("binomial_bc", work$var_method, fixed = TRUE))
-  incompatible_v <- FALSE
-  if ("V" %in% names(work)) {
-    unique_groups <- split(seq_len(nrow(work)), group_id)
-    incompatible_v <- any(vapply(unique_groups, function(idx) {
-      V <- work$V[[idx[[1L]]]]
+  if ("V" %in% names(x)) {
+    incompatible <- vapply(groups, function(idx) {
+      V <- x$V[[idx[[1L]]]]
       !identical(V$sampling_design, "not_specified") ||
         any(V$variance_rule != "plugin") ||
         any(V$scalar_correction_rule == "binomial_bc") ||
         any(!is.na(V$population_size))
-    }, logical(1)))
-  }
-  if (has_fpc || has_bc || incompatible_v) {
-    abort_provenance(
-      "Formal D1a covariance intervals are limited to the approved IID plug-in `/n` oracle.",
-      "sampling_design = not_specified, variance_rule = plugin, no FPC, no binomial_bc",
-      paste0("FPC = ", has_fpc, ", binomial_bc = ", has_bc,
-             ", incompatible V provenance = ", incompatible_v),
-      "Remove the design/bias correction or treat the result as a non-formal D1b heuristic; corrected formal Frechet covariance is deferred."
-    )
+    }, logical(1))
+    if (any(incompatible)) {
+      abort_provenance(
+        "Formal D1a covariance intervals require uncorrected IID plug-in covariance metadata.",
+        "sampling_design = not_specified and variance_rule = plugin",
+        paste0(sum(incompatible), " incompatible site-year matrices"),
+        "Rebuild the D1 estimates from their original marginal counts."
+      )
+    }
   }
   invisible(TRUE)
 }
@@ -1641,9 +1743,14 @@ summary.sm_frechet_envelope <- function(object, ...) {
     .sm_warn(
       "D1b Frechet envelope is a heuristic stress test.",
       class = "sitemix_warning_frechet_d1b_heuristic",
+      call = NULL,
       expected = "formal common-population multivariate Bernoulli marginals",
       actual = "subgroup-conditional aggregate rates",
-      fix = "Use `population_regime = \"d1a\"` for formal bounds or `subgroup_conditional_action = \"allow\"` to silence this warning."
+      fix = paste0(
+        "Keep D1b for this stress test. Use `subgroup_conditional_action = \"allow\"` to silence ",
+        "this warning. Formal raw pairwise intervals require eligible same-unit IID marginals ",
+        "with a common denominator."
+      )
     )
   }
   invisible(TRUE)
@@ -1679,17 +1786,13 @@ summary.sm_frechet_envelope <- function(object, ...) {
 }
 
 .sm_validate_frechet_psd_max_iter <- function(psd_max_iter) {
-  if (!is.numeric(psd_max_iter) ||
-      length(psd_max_iter) != 1L ||
-      is.na(psd_max_iter) ||
-      !is.finite(psd_max_iter) ||
-      psd_max_iter <= 0 ||
-      psd_max_iter != as.integer(psd_max_iter)) {
+  issue <- .sm_integer_scalar_issue(psd_max_iter)
+  if (!is.null(issue)) {
     .sm_abort_argument(
-      "`psd_max_iter` must be a positive integer scalar.",
+      paste0("`psd_max_iter` must be a positive integer scalar (", issue, ")."),
       class = "sitemix_error_invalid_psd_max_iter",
       expected = "positive integer scalar",
-      actual = as.character(psd_max_iter),
+      actual = .sm_integer_actual(psd_max_iter),
       fix = "Use an iteration cap such as `100L`."
     )
   }
@@ -1914,9 +2017,7 @@ summary.sm_frechet_envelope <- function(object, ...) {
     x$psd_tol <= sqrt(.Machine$double.eps)
   method_ok <- is.character(x$psd_method) && length(x$psd_method) == 1L &&
     x$psd_method %in% c("higham", "shrink")
-  max_iter_ok <- is.numeric(x$psd_max_iter) && length(x$psd_max_iter) == 1L &&
-    !is.na(x$psd_max_iter) && is.finite(x$psd_max_iter) &&
-    x$psd_max_iter > 0 && x$psd_max_iter == as.integer(x$psd_max_iter)
+  max_iter_ok <- is.null(.sm_integer_scalar_issue(x$psd_max_iter))
   alpha_ok <- is.null(x$shrink_alpha) || (
     identical(x$psd_method, "shrink") && is.numeric(x$shrink_alpha) &&
       length(x$shrink_alpha) == 1L && !is.na(x$shrink_alpha) &&

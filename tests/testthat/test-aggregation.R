@@ -267,3 +267,118 @@ test_that("aggregation substrate raises exact classes on invalid inputs", {
     class = "sitemix_error_input_indicator_count"
   )
 })
+
+test_that("a marginal cannot be overwritten by a pair of other indicators", {
+  orders <- indicator_orders(c("a", "b", "a_b"))
+  expect_length(orders, 6L)
+  for (third in list(c(1, 0, 0, 1), c(1, 1, 1, 0))) {
+    x <- data.frame(
+      site_id = "S", year = 2024L,
+      a = c(1, 1, 0, 0), b = c(1, 0, 1, 0), a_b = third
+    )
+    for (labels in orders) {
+      expect_record_moments(x, labels, FALSE)
+      expect_record_moments(x, labels, TRUE)
+    }
+    names(x)[5L] <- "alt"
+    expect_record_moments(x, c("a", "b", "alt"), TRUE)
+  }
+})
+
+test_that("a single observed category cannot use an unused factor level as its second count", {
+  x <- data.frame(site_id = "S", year = 2024L, group = factor("r", levels = c("r", "s")))
+  expect_error(
+    sm_estimate(x, "multinomial", indicator = "group", vjt = TRUE, bias_correction = "binomial_bc", fpc = 1),
+    regexp = "observed categories", class = "sitemix_error_input_indicator_count"
+  )
+  paired <- rbind(x, transform(x, site_id = "T", group = factor("s", levels = c("r", "s"))))
+  out <- sm_estimate(paired, "multinomial", indicator = "group", vjt = TRUE, bias_correction = "binomial_bc", fpc = 1)
+  expect_identical(out$indicator, c("r", "s", "r", "s"))
+  expect_equal(out$theta_raw, c(1, 0, 0, 1))
+  expect_equal(out$se_raw, rep(0, 4L))
+})
+
+test_that("the observed factor union preserves common multinomial coordinates across sites", {
+  data <- data.frame(
+    site_id = rep(c("S", "T"), each = 10L), year = 2024L,
+    group = factor(rep(c("r", "s", "r", "u"), c(6, 4, 9, 1)), levels = c("w", "s", "u", "r"))
+  )
+  fit <- function(x) sm_estimate(x, "multinomial", indicator = "group", vjt = TRUE)
+  alone <- fit(data[data$site_id == "S", ])
+  both <- fit(data)
+  expect_identical(alone$indicator, c("s", "r"))
+  expect_identical(both$indicator, rep(c("s", "u", "r"), 2L))
+  expect_equal(both$theta_raw[both$site_id == "S"], c(0.4, 0, 0.6))
+  idx <- match(alone$indicator, both$indicator)
+  expect_equal(both$se_raw[idx], alone$se_raw, tolerance = 1e-12)
+  expect_equal(as.matrix(both$V[[1L]])[idx, idx], as.matrix(alone$V[[1L]]), tolerance = 1e-12)
+  data$group[data$group == "u"] <- NA
+  expect_warning(reduced <- fit(data), class = "sitemix_warning_dropped_rows")
+  expect_identical(reduced$indicator, rep(c("s", "r"), 2L))
+})
+
+test_that("complete-case exclusion of every student is distinct from an empty input table", {
+  data <- data.frame(site_id = "S", year = 2024L, x = c(0, NA), y = c(NA, 1), z = NA_character_)
+  for (family in c("binomial", "multivariate", "multinomial")) {
+    expect_warning(
+      err <- tryCatch(
+        switch(
+          family,
+          binomial = sm_estimate(data[2L, ], family, indicator = "x"),
+          multivariate = sm_estimate(data, family, indicators = c("x", "y")),
+          multinomial = sm_estimate(data, family, indicator = "z")
+        ),
+        error = identity
+      ),
+      class = "sitemix_warning_dropped_rows"
+    )
+    expect_s3_class(err, "sitemix_error_input_missing")
+    expect_match(conditionMessage(err), "No complete input rows")
+    expect_identical(err$actual, "zero complete rows")
+    expect_true(nzchar(err$fix))
+  }
+})
+
+test_that("character coordinates use UTF-8 byte order while explicit count columns keep their order", {
+  labels <- c("Z", "a", "\u00e4", "\uac00")
+  data <- data.frame(
+    site_id = rep(rev(labels), each = 10L), year = 2024L,
+    group = rep(labels[c(4, 1, 2, 3)], c(4, 1, 3, 2))
+  )
+  fit <- sm_estimate(data, "multinomial", indicator = "group", vjt = TRUE)
+  expect_identical(unique(fit$site_id), labels)
+  expect_identical(fit$indicator, rep(labels, 4L))
+  expect_identical(dimnames(fit$V[[1L]]$matrix), list(labels, labels))
+  p <- c(.1, .3, .2, .4)
+  expect_equal(fit$theta_raw, rep(p, 4L))
+  expect_equal(unname(fit$V[[1L]]$matrix), (diag(p) - tcrossprod(p)) / 10)
+  reversed <- data[rev(seq_len(nrow(data))), ]
+  expect_identical(fit, sm_estimate(reversed, "multinomial", indicator = "group", vjt = TRUE))
+
+  counts <- data.frame(site_id = rev(labels), year = 2024L, n_jt = 10L, c_jt_z = 6L, c_jt_a = 4L, c_jt_b = 0L)
+  counted <- sm_estimate_from_counts(counts, "multinomial", vjt = TRUE)
+  expect_identical(unique(counted$site_id), labels)
+  expect_identical(unique(counted$indicator), c("z", "a", "b"))
+  expect_identical(counted$theta_raw[counted$indicator == "b"], rep(0, 4L))
+})
+
+test_that("site and integer period grouping preserves row order and uses distinct keys", {
+  sites <- c("S\r", "S", "S", "S\r", "S", "S\r", "S")
+  year <- c(9L, 10L, 9L, 9L, 10L, -1L, 9L)
+  expected <- list(c(3L, 7L), c(2L, 5L), 6L, c(1L, 4L))
+  expect_identical(sitemix:::.sm_group_slices(sites, year), expected)
+  expect_identical(sitemix:::.sm_group_slices(character(), integer()), list())
+})
+
+test_that("explicit multinomial count columns are checked even on an empty input", {
+  x <- data.frame(site_id = "S", year = 2024L, n_jt = 10L, c_jt_x = 6L, c_jt_y = 4L)
+  fit <- function(input, labels) sm_estimate_from_counts(input, "multinomial", indicators = labels)
+  empty <- x[0L, ]
+  for (input in list(x, empty)) {
+    expect_error(fit(input, c("x", "z")), class = "sitemix_error_input_columns")
+    expect_error(fit(input, "x"), class = "sitemix_error_input_indicator_count")
+    expect_error(fit(input, c("x", "y", "x")), class = "sitemix_error_input_indicator_count")
+  }
+  expect_error(fit(empty, c("y", "x")), class = "sitemix_error_input_empty")
+  expect_identical(fit(x, c("y", "x"))$indicator, c("y", "x"))
+})

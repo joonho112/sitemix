@@ -1,12 +1,11 @@
 ---
 title: "Variance smoothing and Fréchet sensitivity analysis"
 author: "JoonHo Lee (jlee296@ua.edu)"
-date: "2026-07-12"
 abstract: >
-  Compare an optional model for standard errors with the original
-  estimates, then explore unknown dependence between published
-  proportions. The examples distinguish experimental smoothed SEs,
-  formal pairwise Fréchet intervals, and covariance stress scenarios.
+  Two sites with eight students can have different standard errors.
+  What happens if we give them the same fitted value? In a separate
+  example we ask how much the standard error of a difference depends
+  on an unpublished count.
 output:
   rmarkdown::html_vignette:
     toc: true
@@ -21,320 +20,297 @@ bibliography: references.bib
 csl: apa.csl
 ---
 
-```{r setup, include = FALSE, error = FALSE}
+```{r setup, include = FALSE, error = FALSE, purl = FALSE}
 knitr::opts_chunk$set(
   echo = TRUE, results = "markup", comment = "#>", collapse = TRUE,
-  message = FALSE, warning = FALSE, error = FALSE,
-  fig.width = 7, fig.height = 4.5, fig.retina = 2, dpi = 144,
-  fig.align = "center", out.width = "100%"
+  message = FALSE, warning = TRUE, error = FALSE,
+  fig.width = 7, fig.height = 4.5, dpi = 125,
+  fig.retina = if (identical(Sys.getenv("IN_PKGDOWN"), "true")) 2 else 1,
+  fig.align = "center", out.width = "100%",
+  eval = rlang::is_installed(c("dplyr (>= 1.1.1)", "ggplot2 (>= 3.4.0)"))
 )
-options(warn = 2)
-set.seed(
-  1L, kind = "Mersenne-Twister", normal.kind = "Inversion",
-  sample.kind = "Rejection"
-)
-capture_expected_sitemix_warning <- function(expr, expected_class) {
-  captured <- list()
-  value <- withCallingHandlers(
-    force(expr),
-    sitemix_warning = function(condition) {
-      captured[[length(captured) + 1L]] <<- condition
-      invokeRestart("muffleWarning")
-    }
-  )
-  stopifnot(
-    length(captured) <= 1L,
-    all(vapply(captured, inherits, logical(1), expected_class))
-  )
-  observations <- getOption("sitemix.vignette.warning_observations", list())
-  observations[[length(observations) + 1L]] <- list(
-    expected_class = expected_class,
-    count = length(captured)
-  )
-  options(sitemix.vignette.warning_observations = observations)
-  value
-}
-library(sitemix)
-data(prek_sim, package = "sitemix")
+# Building the package runs all articles in one session. Show the warning that
+# appears once in a session here too.
+assign("warned", FALSE, environment(sitemix:::.sm_warn_working_independence_default))
 ```
 
-`sm_smooth_variance()` fits a model across rows to produce alternative
-standard errors. `sm_frechet_envelope()` explores dependence that cannot
-be recovered from published marginal counts. These tools answer different
-questions: whether a fitted variance trend changes an analysis, and how
-unknown covariance between indicators might affect it. Neither tool
-estimates new site-level outcomes.
+Two features of a site report may give us pause. A standard error (SE)
+looks large relative to those of other sites of the same size. Or the
+report gives two percentages and we have no way to tell how many students
+contribute to both numerators. In the first case we can see how much the SE
+would change if we used a common trend across sites. In the second we can
+vary the overlap and calculate its implications for a difference in
+proportions.
 
-We use `prek_sim` and its companion count file, both fully simulated.
-The first example estimates FRPM at 50 sites in 2024. The second uses
-FRPM and SNAP marginals from those same students while withholding
-their joint counts. See [Getting started with site-level proportions](a1-getting-started.html) for the estimate
-columns and [Estimating proportions from published aggregates](a5-published-aggregates.html) for aggregate inputs.
+We use 50 simulated pre-kindergarten sites in 2024. The first analysis
+starts from [student records](a1-getting-started.html) and the second from
+[published counts](a5-published-aggregates.html).
 
-# Compare a fitted variance trend with the original SEs
+# What do we learn by fitting a trend to the SEs?
 
-The optional generalized variance-function (GVF) model fits log
-variances across eligible rows. With `method = "loglinear"` and the
-default `scale = "se"`, the default formula is `log_var ~ log_n`,
-where `log_var = log(se^2)` and `log_n = log(n)`. The result is an
-experimental sensitivity alternative. Small sample size or an unusual
-SE alone does not justify replacing the original uncertainty calculation.
+We estimate the proportion eligible for free or reduced-price meals
+(FRPM) at each site on the proportion scale. S003 and S005 both have eight
+students.
 
-Start with one indicator and one year:
+```{r estimates}
+library(sitemix)
+library(dplyr)
+
+students <- prek_sim |>
+  filter(year == 2024)
+
+est <- sm_estimate(
+  students,
+  family = "binomial",
+  indicator = "frpm",
+  vst = "none"
+)
+
+est |>
+  filter(site_id %in% c("S003", "S005")) |>
+  select(site_id, n, theta_raw, se_raw)
+```
+
+Half of the students at S003 are eligible, and the SE is 17.7 percentage
+points. At S005 seven of eight are eligible, and the SE is 11.7. An SE
+depends on the proportion as well as on the number of students. We treat the
+students at a site as independent draws with a common probability. We estimate
+that probability and the SE from the same eight students, and so the SE is itself
+uncertain.
+
+`sm_smooth_variance()` regresses the log of the squared SE on the log of the
+number of students. Each site then receives the SE that the fitted line
+gives for its size, after a correction for working with logarithms. This
+experimental model is a generalized variance function. The estimated proportions
+do not change.
 
 ```{r smoothing}
-est <- sm_estimate(
-  subset(prek_sim, year == 2024),
-  family    = "binomial",
-  indicator = "frpm"
-)
-est_s <- sm_smooth_variance(est, method = "loglinear")
-head(est_s[, c("site_id", "n", "se", "se_smoothed")], 6)
+#| fig.height: 5
+#| fig.alt: >
+#|   Scatterplot of smoothed against original standard errors for 50 sites,
+#|   with a dashed line where they are equal. S003 moves from 17.7 to 16.0
+#|   percentage points and S005 from 11.7 to 16.0. Most sites are close to
+#|   the line. Fifteen are above it and 35 are below it.
+smoothed <- sm_smooth_variance(est)
+
+sm_plot_smoothing(smoothed, label_sites = c("S003", "S005"))
 ```
 
-The new `se_smoothed` column uses the same scale as `se`, here the
-arcsine scale. The original `se`, `var_method`, and point estimates
-are unchanged. `var_method_smoothed` labels the alternative, and
-`attr(est_s, "smoothing")` records the selected scale, formula,
-eligible rows, and fit status.
+Both sites receive an SE of 16.0 percentage points. The line itself gives 15.7
+for eight students. It describes the average of the logarithms, and the function
+[adds half the residual
+variance](m6-variance-smoothing-theory.html#returning-from-log-variance-to-se)
+before it goes back to an SE. The model predicts from
+the number of students alone, so it ignores the difference between their
+observed rates. It raised the SE at 15 sites, those above the dashed line,
+and lowered it at 35. Nothing in this figure tells us which SE is more
+accurate. The [model and simulation study](m6-variance-smoothing-theory.html)
+describe why a fitted trend alone tells us little about precision or
+interval coverage.
 
-Here the two SE columns agree to numerical precision. With the default
-arcsine calculation and no extra corrections, `se = 1 / (2 * sqrt(n))`
-already lies on a straight line after squaring and taking logs. Agreement
-in this example is not evidence of improved performance on other data.
-The model does not smooth point estimates or fit a Fay–Herriot outcome
-model. Improved precision, interval coverage, or downstream weighting
-is not guaranteed; see [Experimental models for variance smoothing](m6-variance-smoothing-theory.html) for the
-model assumptions and simulation findings.
+`se_smoothed` holds the alternative SE and `var_method_smoothed` identifies
+the method. The original `se` and `var_method` are still there. With
+`method = "gam"`, a smooth curve from the mgcv package replaces the line.
+For these data it gives S003 and S005 an SE of 14.5. Check the residuals and
+any fitting warnings before using either alternative.
 
-# Check which rows can enter the model
+On the default arcsine scale there is nothing to smooth unless you set
+`fpc`. The approximate variance is $1/(4n)$, so its logarithm is
+$-\log(4) - \log(n)$. The 50 observations lie on the very line we set out to
+fit.
 
-`scope = "all"` means all eligible rows. A row must not be suppressed,
-with finite, strictly positive `n` and a finite, strictly positive SE
-on the selected scale. Thus a census row with zero sampling SE is
-retained in the output but excluded from the model. The added column
-copies the input SE for ineligible rows. Objects containing
-suppression-sensitivity rows are rejected.
+## How many sites contribute to the fit?
 
-`scope = "tier2"` further restricts the model to `11 <= n <= 29`.
-This is a fixed interval; it does not follow `accountability_n` or the
-Tier 2 classification in `sm_suppression_report()`. `min_n` can impose
-an additional lower limit. All 50 rows in this example meet the basic
-eligibility conditions. Count those that also fall in the fixed interval:
+With the default `scope = "all"`, each observed row with a finite,
+positive denominator and a finite, positive SE in the selected column
+contributes to the fit. All 50 qualify here. A census row with zero
+sampling SE would keep that zero and contribute nothing to the fit. The
+function rejects an object containing suppression sensitivity results.
+
+Suppose we restrict the fit to sites with 11 through 29 students. This
+is the fixed range used by `scope = "tier2"`. It applies whatever
+`accountability_n` we used when counting tiers in `sm_suppression_report()`.
+We can narrow the range further with `min_n`.
 
 ```{r smoothing-scope}
-sum(est$n >= 11L & est$n <= 29L)
+est |>
+  filter(between(n, 11, 29)) |>
+  nrow()
 ```
 
-Only 27 rows qualify, below the default `min_rows = 50L` required to fit.
-Calling `sm_smooth_variance(est, scope = "tier2")` would therefore issue
-`sitemix_warning_smoother_skipped`, copy `se` to `se_smoothed`, and copy
-`var_method` to `var_method_smoothed`. There would be no fitted alternative.
-A skipped fit performs no overwrite, even if requested, and adds no new
-pre-smoothing snapshots, residuals, or model.
+Only 27 qualify. With `min_rows = 50L`, the default, the function would
+warn and skip the fit. The alternative columns would then repeat the
+original values. `attr(smoothed, "smoothing")` records whether a fit took
+place, along with the formula, the column and the rows it used.
+`sm_plot_smoothing()` stops if the fit was skipped.
 
-If you combine years, the default pools eligible rows in one model.
-`by = "year"` adds year fixed effects to the default formula; it does
-not fit separate models. For separate fits, call the function on each
-year's subset. `return_diagnostics = TRUE` adds residuals and the fitted
-model when a fit succeeds, so you can inspect departures from the trend.
+With several years of data, the default pools eligible rows. Adding `by =
+"year"` to the call adds year fixed effects to the default formula. For
+separate fits, call the function on each year's data. Use
+`return_diagnostics = TRUE` to inspect the model and residuals after a
+successful fit.
 
-# Keep the selected scale and covariance matrix consistent
+## Which column did we fit?
 
-The default adds an alternative SE column while preserving the original
-columns. `scale = "se_raw"` instead adds `se_raw_smoothed` on the raw
-probability scale. Its default model includes `offset(p_offset)` to
-account for the rate-dependent factor in the raw variance; the first
-raw-scale request after loading the package gives
-`sitemix_warning_raw_scale_smoothing`. In contrast, `scale = "se"`
-uses the reported scale, which is also raw when `estimate_scale = "none"`.
+The choice of column matters even when `se` and `se_raw` contain the
+same values. In the default formulas only `scale = "se_raw"` adds
+`offset(p_offset)` to account for the dependence of the variance on the
+proportion. A custom formula needs its own offset if you want this
+adjustment, and the first such call in a session warns you about it.
 
-With a successful fit, `overwrite = TRUE` replaces the selected SE for
-eligible rows and preserves its input values in `se_pre_smoothing` or
-`se_raw_pre_smoothing`. Overwriting `se_raw` also updates `se` for rows
-with `estimate_scale = "none"`, while transformed `se` values remain
-unchanged. Use the original SE as the primary input unless a separate
-validation supports replacing it.
+| Column selected by `scale` | Alternative | Effect of `overwrite = TRUE` after a successful fit |
+|:--|:--|:--|
+| `"se"` (default) | `se_smoothed` | Updates `se` and `var_method` on eligible rows. Leaves `se_raw` alone. |
+| `"se_raw"` | `se_raw_smoothed` | Updates `se_raw` on eligible rows. Also updates `se` and `var_method` where `estimate_scale = "none"`. |
 
-Smoothing does not update `V`. When an eligible row has a `V` on the
-selected scale, overwrite is rejected because the retained matrix
-would no longer have a diagonal consistent with the new SE. Adding a
-separate alternative column is still possible. A `V` on a different
-scale is retained unchanged. Inspect `attr(x, "smoothing")$v` on the
-returned object: `relation` records `"absent"`, `"matching"`,
-`"incompatible"`, or `"mixed"`, and `matrix_effect` records whether
-matrices are absent or unchanged. Do not pair a changed SE with a
-matrix merely because both are present in the output.
+Save the original estimates. The function keeps the values just before
+the latest overwrite of each SE column. When it replaces both SEs, it
+saves both `se_pre_smoothing` and `se_raw_pre_smoothing`.
+Keep the alternative and `var_method_smoothed` together,
+even after a skipped fit. Use `as.data.frame()` before renaming columns
+for a report.
 
-# Fit a nonlinear trend with the optional GAM method
+Smoothing leaves every covariance matrix `V` unchanged. If an eligible
+row has a matrix on the selected scale, the function refuses to replace
+its SE. For example, with `vst = "none"` a raw matrix prevents either
+overwrite. You can still add the alternative in a separate column. If the
+matrix uses a different scale, an overwrite can succeed. That matrix
+still describes the original quantities on its own scale. Check
+`attr(smoothed, "smoothing")$v` for `relation` and `matrix_effect` before
+using a matrix with a particular set of estimates.
 
-`method = "gam"` uses `mgcv::gam()` to fit a smooth function of `log_n`.
-Here the input uses raw output, so the fitted and original SEs are
-both on the proportion scale. This avoids fitting a spline to the exact
-arcsine relationship demonstrated above:
+# How much does an unpublished joint count matter?
 
-```{r gam}
-if (requireNamespace("mgcv", quietly = TRUE)) {
-  # Raw output avoids the exact arcsine SE relationship in this example.
-  est_gam_input <- sm_estimate(
-    subset(prek_sim, year == 2024),
-    family = "binomial", indicator = "frpm", vst = "none"
-  )
-  est_gam <- sm_smooth_variance(est_gam_input, method = "gam")
-  head(est_gam[, c("site_id", "n", "se", "se_smoothed")], 6)
-} else {
-  message("mgcv is not installed; use method = \"loglinear\".")
-}
+At each site we want to compare the proportion eligible for meals with
+the proportion enrolled in the Supplemental Nutrition Assistance Program
+(SNAP). We keep three published counts, including enrollment in the
+Special Supplemental Nutrition Program for Women, Infants, and Children
+(WIC). We set aside all joint counts. This is the D1 case in
+[Estimating proportions from published aggregates](a5-published-aggregates.html).
+
+```{r published}
+published <- system.file(
+  "extdata", "prek_sim_counts.rds", package = "sitemix"
+) |>
+  readRDS() |>
+  filter(year == 2024) |>
+  select(site_id, year, n_jt, c_jt_frpm, c_jt_snap, c_jt_wic)
+
+est_published <- sm_estimate_from_aggregates(
+  published,
+  family = "multivariate",
+  sampling_relation = "same_units",
+  vst = "none",
+  vjt = TRUE
+)
 ```
 
-`mgcv` is optional; `method = "loglinear"` works without it. A visible
-change in this table means the fitted trend differs from the original
-SE calculation. It does not show which SE is more accurate. Inspect
-fit diagnostics and assess the alternative for the intended analysis.
-
-# Explore dependence when only marginal counts are available
-
-The aggregate example below retains FRPM and SNAP counts but leaves out
-their joint count. It therefore uses the D1 input path from
-[Estimating proportions from published aggregates](a5-published-aggregates.html). Working independence supplies a
-starting covariance matrix; it is an assumption, not an observed lack
-of association between the indicators.
-
-Use `population_regime = "d1a"` for formal raw pairwise intervals only
-when the marginals describe the same sampled units and share one finite
-denominator per site-year. They must use the IID plug-in raw-probability
-variance rule, with no FPC, no `binomial_bc`, and `anscombe = FALSE`
-so that `n_eff = n`. These conditions must be recorded in the input
-estimates. Equal denominator values alone cannot establish same-unit
-sampling. Here the bundled count file was built from the same students,
-so `sampling_relation = "same_units"` describes its source:
+The call warns that it assumes independence. `sm_frechet_envelope()` asks
+instead which covariances the counts allow. We know from the construction of
+the file that the same students contributed to all three counts, which we
+state with `population_regime = "d1a"`.
 
 ```{r frechet}
-counts_path <- system.file(
-  "extdata", "prek_sim_counts.rds",
-  package = "sitemix", mustWork = TRUE
-)
-counts <- readRDS(counts_path)
-d1 <- counts[counts$year == 2024, ]
-d1_long <- rbind(
-  data.frame(
-    site_id = d1$site_id, year = d1$year,
-    indicator = "frpm",
-    c_jt = d1$c_jt_frpm, n_jt = d1$n_jt
-  ),
-  data.frame(
-    site_id = d1$site_id, year = d1$year,
-    indicator = "snap",
-    c_jt = d1$c_jt_snap, n_jt = d1$n_jt
-  )
-)
-est_d1 <- capture_expected_sitemix_warning(
-  sm_estimate_from_aggregates(
-    d1_long, family = "multivariate",
-    indicator_col = "indicator",
-    sampling_relation = "same_units",
-    vjt = TRUE
-  ),
-  "sitemix_warning_working_independence_default"
+#| fig.height: 2.8
+#| fig.alt: >
+#|   Horizontal lines show the possible covariances of FRPM and SNAP. S001
+#|   runs from -0.0027 to 0.0096, S031 from -0.0041 to 0.0029 and S037 from
+#|   -0.0051 to 0.0064. All three lines cross zero.
+envelope <- sm_frechet_envelope(
+  est_published,
+  indicator = c("frpm", "snap"),
+  population_regime = "d1a"
 )
 
-env <- sm_frechet_envelope(est_d1, population_regime = "d1a")
-class(env)
-env$psd_method
+sm_plot_frechet(envelope, site_id = c("S001", "S031", "S037"))
 ```
 
-The expected warning marks the working-independence assumption.
-`raw_pairwise_intervals` is the formal result: one row per site-year
-and indicator pair, with joint-probability, correlation, and raw
-covariance endpoints. All envelope matrices are on the raw probability
-scale, even though `est_d1` reports transformed estimates and SEs.
-For D1a, `V_independence` uses the IID plug-in raw diagonal.
+At S001 one of nine students qualified for meals and two enrolled in SNAP.
+Either the one eligible student enrolled in SNAP or that student did not.
+The joint proportion is therefore $1/9$ or zero. Subtract the product of the
+two proportions, $(1/9)(2/9)$, and divide by nine. The covariance is $7/729$
+or $-2/729$, the two ends of the line. These limits are conditional on the
+two counts and have no confidence level.
 
-# Read the intervals and check the stress scenarios
+The calculation needs one positive denominator for each site and year. It
+also assumes that students are independent and identically distributed and
+uses the ordinary plug-in variance. Leave `fpc` unset, use
+`anscombe = FALSE` so that `n_eff = n`, and omit the `"binomial_bc"`
+correction. Requesting that correction rules out D1a even when it has no
+effect at a boundary.
 
-Inspect the first site, `S001`, in 2024:
+## How much could the SE of a difference change?
 
-```{r frechet-inspect}
-interval_columns <- c(
-  "site_id", "n_common",
-  "pairwise_covariance_lower", "pairwise_covariance_upper"
-)
-print(as.data.frame(env$raw_pairwise_intervals[1L, interval_columns]),
-      row.names = FALSE)
-V_negative_stress <- as.matrix(env$projected_negative_dependence_stress[[1L]])
-V_positive_stress <- as.matrix(env$projected_positive_dependence_stress[[1L]])
-round(V_negative_stress, 4)
-round(V_positive_stress, 4)
-projection_check <- summary(env)
-print(as.data.frame(head(projection_check[, c(
-  "scenario", "projection_status", "projection_distance_relative"
-)], 2)), row.names = FALSE)
+To get the variance of a difference, add the two variances and subtract
+twice the covariance. The largest covariance therefore gives the smallest SE.
+The table `raw_pairwise_intervals` holds the two proportions, the number of
+students and the smallest and largest covariance.
+
+```{r differences}
+envelope$raw_pairwise_intervals |>
+  filter(site_id %in% c("S001", "S031", "S037")) |>
+  mutate(
+    variances = (p_1 * (1 - p_1) + p_2 * (1 - p_2)) / n_common,
+    difference = 100 * (p_1 - p_2),
+    se_smallest = 100 * sqrt(variances - 2 * pairwise_covariance_upper),
+    se_independent = 100 * sqrt(variances),
+    se_largest = 100 * sqrt(variances - 2 * pairwise_covariance_lower)
+  ) |>
+  select(site_id, n_common, difference, se_smallest, se_independent, se_largest)
 ```
 
-The site's raw pairwise covariance interval is approximately
-`[-0.0027435, 0.0096022]`. Each endpoint constrains one pair under the
-D1a conditions. The two matrices put the negative and positive endpoint
-in their off-diagonal entries. With two indicators, these matrices are
-returned unchanged: `projection_status = "identity_k_le_2"` and
-projection distance is zero. Although `psd_method` records `"higham"`,
-no iterative projection is needed here.
+The estimated difference at S001 stays at $-11.1$ percentage points. Its SE
+is **18.9 percentage points** with no overlap and **10.5 percentage points**
+with one student in both counts. Independence gives 17.4. This intermediate
+answer corresponds to neither possible overlap in these nine records. At
+S037 the unpublished count matters more. Between 5 and 20 of the 36 students are
+in both groups, and the SE of a difference of 2.8 percentage points ranges from
+15.5 to 2.7 as that number grows.
 
-With more than two indicators, assembling all pairwise endpoints can
-produce a matrix that is not positive semidefinite (PSD). The function
-then adjusts the matrices using the selected method while preserving
-the raw diagonal. The resulting matrices are covariance stress
-scenarios, not multivariate lower and upper bounds. PSD alone does
-not show that the entries are jointly attainable by binary indicators.
+## What changes with three indicators?
 
-Projection may change signs, reverse the elementwise order of the two
-scenarios, or move entries outside their raw pairwise intervals. Check
-those changes in `projection_diagnostics`, also returned by `summary()`:
+With two indicators, each end of a range gives a valid covariance matrix.
+With three or more, the ends taken together may fail to give one. The
+function then adjusts the matrix and holds the variances fixed.
 
-```{r frechet-projection-check}
-colSums(projection_check[, c(
-  "sign_changes", "projected_order_reversals", "raw_interval_violations"
-)])
+```{r three-indicators}
+all_pairs <- sm_frechet_envelope(est_published, population_regime = "d1a")
+
+summary(all_pairs) |>
+  count(scenario, projection_status)
 ```
 
-These totals are zero in this two-indicator example. A larger example
-may require closer inspection of each site's projection status,
-distance, and interval departures. Neither matrix identifies the
-unknown sampling covariance or supplies a general bound for a later
-multivariate analysis.
+If we take the smallest covariance for every pair, 20 of the 50 matrices
+need an adjustment (`projected`). The table from `summary()` also reports
+the size of each adjustment, changes of sign and departures from the
+original ranges. Even an adjusted matrix may be impossible for binary
+indicators. Use these matrices to see how a result changes across scenarios.
+They give no general upper or lower bound on that result.
+`sm_plot_frechet()` shows the ranges for single pairs, before any adjustment.
 
-If the marginals are subgroup-conditional, the input must instead
-record `sampling_relation = "different_units"` or `"unknown"`.
-`population_regime = "d1b"` then gives a heuristic stress test, not
-formal pairwise bounds. `subgroup_conditional_action = "allow"`
-acknowledges that use silently; the default `"warn"` proceeds with a
-warning, and `"error"` rejects it. A same-unit D1a input cannot be
-relabeled as D1b at this step. Both regimes reject suppressed-missing
-and suppression-sensitivity rows; see
-[Pairwise Fréchet bounds and projected dependence scenarios](m7-frechet-envelope-theory.html) for the conditions and derivations.
+## What if each group has nine students of its own?
 
-# Check these example results
+If nine students in one classroom contribute the first rate and nine
+others contribute the second, the equal denominators tell us nothing
+about paired outcomes. Record `sampling_relation = "different_units"`,
+or `"unknown"` if the source is unclear. With `population_regime = "d1b"`
+the calculation is a heuristic sensitivity analysis, and the function warns you
+that it is. You cannot relabel a same-unit analysis as D1b here. Both regimes exclude suppressed rows,
+including those retained for sensitivity analysis. See the
+[derivation and assumptions](m7-frechet-envelope-theory.html).
 
-The following checks confirm the original SEs were retained and the
-Fréchet result has the intended scope. They do not test whether
-smoothing improves an estimator or whether the stress scenarios are
-a suitable model for the unknown dependence.
+If you also smooth SEs, save the estimates from before smoothing. D1a
+uses the raw proportions and the common denominator for both the
+intervals and the independence diagonal. D1b uses the current `se_raw`
+to scale its covariance ranges and squares it for the diagonal. Replacing
+only `se` leaves both calculations unchanged, even with `vst = "none"`.
+Replacing `se_raw` can change the D1b diagonal, covariance ranges
+and scenario matrices.
 
-```{r audit}
-stopifnot("se_smoothed" %in% names(est_s))
-stopifnot(all(est_s$se_smoothed > 0))
-stopifnot(all(est_s$se == est$se))  # default doesn't overwrite
-stopifnot(inherits(env, "sm_frechet_envelope"))
-stopifnot(length(env$projected_negative_dependence_stress) == nrow(d1))
-stopifnot(all(env$raw_pairwise_intervals$interval_scope ==
-              "formal_raw_pairwise_interval"))
-stopifnot(attr(est_s, "smoothing")$n_eligible == nrow(est))
-stopifnot(sum(est$n >= 11L & est$n <= 29L) == 27L)
-stopifnot(all(!projection_check$projection_attempted))
-```
+# Where to go next {#check-these-example-results}
 
-Use [Checking estimates and handling suppressed data](a6-diagnostics-and-suppression.html) to inspect estimate and
-covariance problems before an optional sensitivity analysis.
-[Using estimates and covariance matrices in further analyses](a8-downstream-workflows.html) shows how to keep estimates, SEs,
-and matrices consistent in later calculations.
-
-# References
+See [Checking estimates and handling suppressed
+data](a6-diagnostics-and-suppression.html) for checks on scales and
+available counts. [Using estimates and covariance matrices in further
+analyses](a8-downstream-workflows.html) uses the joint counts to calculate
+the SE of a difference.

@@ -22,6 +22,9 @@
   .sm_multinomial_cov_from_counts(
     n = row$n_jt[[1]],
     category_counts = unname(unlist(row[count_cols], use.names = FALSE)),
+    row_identity = if (all(c("site_id", "year") %in% names(row))) {
+      list(site_id = row$site_id[[1]], year = row$year[[1]])
+    },
     categories = categories,
     boundary_method = boundary_method,
     bias_correction = bias_correction,
@@ -35,7 +38,8 @@
   categories,
   boundary_method = "wilson_floor",
   bias_correction = NULL,
-  fpc = NULL
+  fpc = NULL,
+  row_identity = NULL
 ) {
   categories <- .sm_validate_multinomial_categories(categories)
   .sm_validate_boundary_method(boundary_method)
@@ -98,6 +102,7 @@
       class = "sitemix_error_estimate_vcov_invariant",
       expected = "no boundary cells, or boundary_method = \"wilson_floor\" / \"none\"",
       actual = paste(categories[boundary], collapse = ", "),
+      row_identity = row_identity,
       fix = "Use `boundary_method = \"wilson_floor\"` for `vjt = TRUE`, or request scalar-only output."
     )
   }

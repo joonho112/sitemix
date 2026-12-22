@@ -407,3 +407,51 @@ test_that("D1 enforces the correction exclusions on boundary and interior rows",
     }
   }
 })
+
+test_that("aggregate estimates and covariance diagnostics use typed site-year keys", {
+  ids <- c("S", "S", "S\t")
+  years <- c(9L, 10L, 9L)
+  d <- data.frame(
+    site_id = rep(rev(ids), each = 2L), year = rep(rev(years), each = 2L),
+    indicator = c("y", "x"), c_jt = 1:6, n_jt = 10L
+  )
+  d0 <- sm_estimate_from_aggregates(d[d$indicator == "x", ], "binomial", vjt = TRUE)
+  d1 <- quiet_working_independence(sm_estimate_from_aggregates(
+    d, "multivariate", sampling_relation = "same_units", vjt = TRUE
+  ))
+  expect_identical(d1$site_id, rep(ids, each = 2L))
+  expect_identical(d1$year, rep(years, each = 2L))
+  expect_equal(d1$theta_raw, 6:1 / 10)
+  for (keys in list(
+    d0, attr(d1, "d1_regime_by_group"), sm_frechet_envelope(d1, population_regime = "d1a")$site_keys,
+    sm_diagnose(d0, "vcov", verbose = FALSE), sm_diagnose(d1[6:1, ], "vcov", verbose = FALSE)
+  )) {
+    expect_identical(keys$site_id, ids)
+    expect_identical(keys$year, years)
+  }
+})
+
+test_that("automatic aggregate labels use UTF-8 bytes or observed factor levels", {
+  labels <- c("\uac00", "\u00e4", "Z", "a")
+  expected <- labels[c(3L, 4L, 2L, 1L)]
+  d <- data.frame(site_id = labels, year = 2025L, indicator = "x", c_jt = 1:4, n_jt = 10L)
+  expect_identical(sm_estimate_from_aggregates(d, "binomial")$site_id, expected)
+  long <- transform(d, site_id = "S", indicator = labels)
+  wide <- data.frame(site_id = "S", year = 2025L, n_jt = 10L)
+  wide[paste0("c_jt_", labels)] <- as.list(1:4)
+  fit <- function(x, indicators = NULL) {
+    quiet_working_independence(sm_estimate_from_aggregates(
+      x, "multivariate", indicators = indicators, vjt = TRUE
+    ))
+  }
+  for (x in list(long, wide)) {
+    auto <- fit(x)
+    expect_identical(auto$indicator, expected)
+    expect_identical(auto$V[[1L]]$indicator_order, expected)
+    expect_equal(auto$theta_raw, c(0.3, 0.4, 0.2, 0.1))
+    expect_identical(fit(x, labels)$V[[1L]]$indicator_order, labels)
+  }
+  long$indicator <- ordered(labels, levels = c("unused", rev(labels)))
+  expect_identical(fit(long)$V[[1L]]$indicator_order, rev(labels))
+  expect_identical(fit(long, labels)$V[[1L]]$indicator_order, labels)
+})
