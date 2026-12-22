@@ -2,395 +2,490 @@
 
 Abstract
 
-Estimate site-year proportions from published numerator and denominator
-counts. Work with one or several marginal indicators, reshape subgroup
-tables, and identify suppressed rows before estimation.
+We estimate meal eligibility and SNAP enrollment from a table of counts.
+We then use the same subgroup counts to answer two questions about rates
+within schools and show how a withheld count affects the analysis.
 
-Published tables often provide the numerator and denominator for each
-site-year without individual student records. For one proportion, use
-the single-indicator aggregate path (D0). For several marginal
-proportions, use the multivariate aggregate path (D1).
+Suppose a school reports how many students were eligible for free or
+reduced-price meals (FRPM) and how many were enrolled in SNAP. We want a
+proportion and standard error (SE) for each outcome at each school. Can
+we also tell how many students belonged to both groups?
 
-Missing joint counts and suppressed marginal values are different
-problems. Observed marginals can support individual rate estimates even
-when their cross-indicator covariance is unknown. A suppressed
-numerator, in contrast, cannot provide an observed proportion. The
-examples below keep these cases separate; [Choosing an input
-format](https://joonho112.github.io/sitemix/articles/a2-input-formats.md)
-compares the aggregate path with student records and sufficient counts.
-
-We use aggregate counts from the bundled, fully simulated `prek_sim`
-data and a small generated subgroup table. These are examples of data
-handling, not empirical findings about children or programs (see
+We use the 2024 counts from `prek_sim` to construct a table like the one
+a school might publish. We deliberately leave out the number of students
+in both groups. Later we use a separate example with counts by subgroup.
+Both examples are simulated (see
 [`?prek_sim`](https://joonho112.github.io/sitemix/reference/prek_sim.md)).
+[Choosing an input
+format](https://joonho112.github.io/sitemix/articles/a2-input-formats.md)
+discusses what to do if you also have the joint counts or the original
+student records.
 
-## One numerator and denominator per site-year (D0)
+## What proportion were eligible for meals?
 
-D0 is the simplest publisher case: each row is one site-year with
-explicit numerator (`c_jt`) and denominator (`n_jt`). Build a D0 slice
-from the bundled counts file:
+A published table often has one row for each site, year and outcome.
+Here `c_jt` counts the students in the group, and `n_jt` counts the
+students with a recorded value.
 
 ``` r
 
-counts_path <- system.file(
-  "extdata", "prek_sim_counts.rds",
-  package = "sitemix", mustWork = TRUE
-)
-counts <- readRDS(counts_path)
+library(sitemix)
+library(dplyr)
 
-d0_frpm <- counts[counts$year == 2024,
-                  c("site_id", "year", "n_jt", "c_jt_frpm")]
-d0_frpm$indicator <- "frpm"
-d0_frpm$c_jt <- d0_frpm$c_jt_frpm
-d0_frpm <- d0_frpm[c("site_id", "year", "indicator", "c_jt", "n_jt")]
-head(d0_frpm, 3)
-#> # A tibble: 3 × 5
-#>   site_id  year indicator  c_jt  n_jt
-#>   <chr>   <int> <chr>     <int> <int>
-#> 1 S001     2024 frpm          1     9
-#> 2 S002     2024 frpm          8    10
-#> 3 S003     2024 frpm          4     8
+counts <- system.file("extdata", "prek_sim_counts.rds", package = "sitemix") |>
+  readRDS() |>
+  filter(year == 2024)
+
+published <- bind_rows(
+  frpm = select(counts, site_id, year, c_jt = c_jt_frpm, n_jt),
+  snap = select(counts, site_id, year, c_jt = c_jt_snap, n_jt),
+  .id = "indicator"
+)
+
+published |>
+  filter(site_id == "S001")
+#> # A tibble: 2 × 5
+#>   indicator site_id  year  c_jt  n_jt
+#>   <chr>     <chr>   <int> <int> <int>
+#> 1 frpm      S001     2024     1     9
+#> 2 snap      S001     2024     2     9
 ```
 
-The default column names are already present, so no explicit column
-mapping is needed. Estimate FRPM rates and their arcsine-scale standard
-errors:
+At S001 one of nine students was eligible for meals and two were
+enrolled in SNAP. For one outcome (D0), keep its rows and use
+`family = "binomial"`.
 
 ``` r
 
-est_d0 <- sm_estimate_from_aggregates(
-  d0_frpm,
-  family    = "binomial",
+meals <- published |>
+  filter(indicator == "frpm") |>
+  sm_estimate_from_aggregates(family = "binomial")
+
+meals |>
+  select(site_id, n, theta_raw, se_raw, theta_hat, se) |>
+  head(3)
+#> # A tibble: 3 × 6
+#>   site_id     n theta_raw se_raw theta_hat    se
+#>   <chr>   <int>     <dbl>  <dbl>     <dbl> <dbl>
+#> 1 S001        9     0.111  0.105     0.340 0.167
+#> 2 S002       10     0.8    0.126     1.11  0.158
+#> 3 S003        8     0.5    0.177     0.785 0.177
+```
+
+At S001 the observed proportion (`theta_raw`) is 1/9. Under a binomial
+model with independent students and a common probability of eligibility
+at the site, the estimate is 11.1% with an SE of 10.5 percentage points
+(`se_raw` times 100). On the default arcsine scale, `theta_hat` is
+`asin(sqrt(1/9))`, about 0.340, and `se` is `1/(2 * sqrt(9))`, about
+0.167.
+
+Select the rows *before* the call. In a long table, `indicator = "frpm"`
+would give that name to every row, including those for SNAP. In a wide
+table, with one row per site and year, the same argument selects the
+numerator column `c_jt_frpm`.
+
+``` r
+
+wide <- counts |>
+  select(site_id, year, n_jt, c_jt_frpm, c_jt_snap)
+
+meals_wide <- sm_estimate_from_aggregates(
+  wide,
+  family = "binomial",
   indicator = "frpm"
 )
-head(est_d0, 3)
-#> sitemix_estimates: 3 rows x 18 columns | family=binomial | role=summary_uncertainty
-#> groups=3 sites=3 years=1 indicators=1 V=FALSE K=FALSE
-#> # A tibble: 3 × 18
-#>   site_id  year indicator theta_raw theta_hat se_raw    se     n n_eff
-#>   <chr>   <int> <chr>         <dbl>     <dbl>  <dbl> <dbl> <int> <dbl>
-#> 1 S001     2024 frpm          0.111     0.340  0.105 0.167     9     9
-#> 2 S002     2024 frpm          0.8       1.11   0.126 0.158    10    10
-#> 3 S003     2024 frpm          0.5       0.785  0.177 0.177     8     8
-#> # ℹ 9 more variables: estimate_scale <chr>, transform <chr>, var_method <chr>,
-#> #   flag_small_n <lgl>, flag_zero_cell <lgl>, input_mode <chr>,
-#> #   flag_suppressed <lgl>, framing <chr>, flag_below_accountability <lgl>
-unique(est_d0$estimate_scale)
-#> [1] "arcsine"
+
+meals_wide |>
+  filter(site_id == "S001") |>
+  select(site_id, n, theta_raw, se_raw, theta_hat, se)
+#> # A tibble: 1 × 6
+#>   site_id     n theta_raw se_raw theta_hat    se
+#>   <chr>   <int>     <dbl>  <dbl>     <dbl> <dbl>
+#> 1 S001        9     0.111  0.105     0.340 0.167
 ```
 
-Each row is one site’s FRPM estimate for 2024. The main estimate and SE
-columns have the same meaning as in student-level binomial output:
-`theta_raw` is the observed proportion, while `theta_hat` and `se` use
-`estimate_scale`. Here `input_mode = "aggregate"` records the source
-format.
+The result is the same. In a wide table, supply either a shared `n_jt`
+or a matching `n_jt_<indicator>` for each count, never both. We left out
+the column `c_jt_frpm_snap`. Its name could describe a joint count or a
+third indicator, and the function stops when it cannot tell. A single
+suppression flag in a wide row applies to all its indicators. Use long
+form if the flags differ.
 
-For a publisher file with different column names, use `numerator_col`
-and `denominator_col` to map them to `c_jt` and `n_jt`. An existing
-`suppression_flag` is read by default; `suppression_col` can name a
-different flag column. Do not turn a suppressed count into zero. See the
-suppression example below for how unavailable values are retained.
+### What if the table gives percentages?
 
-## Several marginal proportions per site-year (D1)
-
-D1 is the case where the publisher reports several marginal indicators
-per site-year (e.g., FRPM rate + SNAP rate + WIC rate). Each marginal
-becomes a row; cross-marginal correlation is unidentified from marginals
-alone. With `vjt = TRUE`, sitemix uses a diagonal `V` as a
-working-independence assumption; it does not estimate zero dependence
-from the data.
-
-Describe whether those marginals refer to the same observed units with
-`sampling_relation`. Use `"same_units"` only with source documentation
-that establishes a common sample, `"different_units"` when the marginal
-samples are known to differ, and the default `"unknown"` otherwise.
-Equal denominators are recorded as a denominator pattern; they do not
-prove common units.
+The numerator must be a whole number. If the source gives a percentage
+and the number of students, compute the count first. Make sure that
+`n_jt` counts the students behind the percentage. It can be smaller than
+the enrollment.
 
 ``` r
 
-# Build a long-form D1 slice with two marginals (FRPM, SNAP):
-d1 <- counts[counts$year == 2024, ]
-d1_long <- rbind(
-  data.frame(
-    site_id   = d1$site_id, year = d1$year,
-    indicator = "frpm",
-    c_jt      = d1$c_jt_frpm, n_jt = d1$n_jt
-  ),
-  data.frame(
-    site_id   = d1$site_id, year = d1$year,
-    indicator = "snap",
-    c_jt      = d1$c_jt_snap, n_jt = d1$n_jt
-  )
+tibble(site_id = "S001", year = 2024, percent = 11.1, n_jt = 9) |>
+  mutate(c_jt = round(n_jt * percent / 100)) |>
+  sm_estimate_from_aggregates(family = "binomial", indicator = "frpm") |>
+  select(site_id, n, theta_raw, se_raw)
+#> # A tibble: 1 × 4
+#>   site_id     n theta_raw se_raw
+#>   <chr>   <int>     <dbl>  <dbl>
+#> 1 S001        9     0.111  0.105
+```
+
+A percentage rounded to one decimal place identifies the count at a
+school with at most 1,000 students. A whole percentage does so for at
+most 100 students. At a larger school, several counts can lead to the
+same percentage, so the computed count is approximate. The proportion
+can then be off by up to 1 percentage point for whole percentages, or
+0.1 for one decimal place. The standard error does not include this
+error. Look closely at 0% and 100%: one of 300 students is published as
+0%.
+
+## Can we estimate both proportions together?
+
+For two or more outcomes (D1), use `family = "multivariate"`. We know
+from the construction of `prek_sim` that the same students contributed
+to both counts, and we say so with `sampling_relation = "same_units"`.
+Two equal denominators alone would leave this question open. Use
+`"different_units"` if the source establishes that the groups differ,
+and `"unknown"` (the default) if the source does not say.
+
+``` r
+
+both <- sm_estimate_from_aggregates(
+  published,
+  family = "multivariate",
+  sampling_relation = "same_units",
+  vst = "none",
+  vjt = TRUE
 )
-head(d1_long, 4)
-#>   site_id year indicator c_jt n_jt
-#> 1    S001 2024      frpm    1    9
-#> 2    S002 2024      frpm    8   10
-#> 3    S003 2024      frpm    4    8
-#> 4    S004 2024      frpm    6   14
+#> Warning: Working-independence default selected for D1 aggregate input.
+#> ✖ Expected `identified within-site covariance off-diagonals`.
+#> ℹ Actual: `off-diagonals structurally unidentified from marginal aggregates`.
+#> ℹ Fix: Use `sm_frechet_envelope()` for dependence sensitivity under an eligible design.
 ```
-
-The FRPM and SNAP counts below were built from the same simulated
-students, so `sampling_relation = "same_units"` is justified here.
-Requesting `V` produces `sitemix_warning_working_independence_default`:
-the example captures that expected warning, while any other warning
-stops the render.
 
 ``` r
 
-est_d1 <- capture_expected_sitemix_warning(
-  sm_estimate_from_aggregates(
-    d1_long,
-    family = "multivariate",
-    indicator_col = "indicator",
-    sampling_relation = "same_units",
-    vjt = TRUE
-  ),
-  "sitemix_warning_working_independence_default"
-)
-head(est_d1, 4)
-#> sitemix_estimates: 4 rows x 20 columns | family=multivariate | role=summary_uncertainty
-#> groups=2 sites=2 years=1 indicators=2 V=TRUE K=TRUE
-#> # A tibble: 4 × 20
-#>   site_id  year indicator theta_raw theta_hat se_raw    se     n n_eff
-#>   <chr>   <int> <chr>         <dbl>     <dbl>  <dbl> <dbl> <int> <dbl>
-#> 1 S001     2024 frpm          0.111     0.340  0.105 0.167     9     9
-#> 2 S001     2024 snap          0.222     0.491  0.139 0.167     9     9
-#> 3 S002     2024 frpm          0.8       1.11   0.126 0.158    10    10
-#> 4 S002     2024 snap          0.7       0.991  0.145 0.158    10    10
-#> # ℹ 11 more variables: estimate_scale <chr>, transform <chr>, var_method <chr>,
-#> #   flag_small_n <lgl>, flag_zero_cell <lgl>, input_mode <chr>,
-#> #   flag_suppressed <lgl>, framing <chr>, flag_below_accountability <lgl>,
-#> #   V <list>, K <int>
+sm_plot_estimates(both, site_id = c("S001", "S028", "S031"))
 ```
 
-Inspect the first site’s working-independence matrix and recorded
-assumptions:
+![Dot plot of three sites with one row of panels for FRPM and one for
+SNAP. At S001 the estimates are 11.1% and 22.2%, with standard errors of
+10.5 and 13.9 percentage points. At S028 they are 69.2% and 65.4%, with
+9.1 and 9.3. At S031 they are 58.3% and 8.3%, with 14.2 and
+8.0.](a5-published-aggregates_files/figure-html/two-rates-plot-1.png)
+
+Each outcome has its own panels. The two proportions at a site come from
+the same students, and we may read them one at a time. What about their
+difference? For its SE we need their covariance.
 
 ``` r
 
-V_d1 <- as.matrix(est_d1$V[[1L]])
-round(V_d1, 4)
-#>        frpm   snap
-#> frpm 0.0278 0.0000
-#> snap 0.0000 0.0278
-est_d1$V[[1L]]$vcov_method
-#> [1] "working_independence"
-attr(est_d1, "sampling_relation")
-#> [1] "same_units"
-attr(est_d1, "denominator_pattern")
-#> [1] "common"
-attr(est_d1, "d1_regime")
-#> [1] "D1a"
+sm_plot_covariance(both, site_id = "S001")
 ```
 
-The zero off-diagonals express the working assumption. In this D1
-example, `V` is on the row’s arcsine scale and its diagonal equals
-`se^2`. Keeping `sampling_relation` separate from `denominator_pattern`
-makes the same-unit assumption explicit; matching denominator values
-alone would not justify it.
+![Covariance matrix for FRPM and SNAP at S001. The variances are 0.0110
+and 0.0192. Both cells off the diagonal read 0
+(assumed).](a5-published-aggregates_files/figure-html/assumed-zero-1.png)
 
-To explore the unidentified dependence, see [Variance smoothing and
-Fréchet sensitivity
+The published counts leave open whether the one student eligible for
+meals was among the two enrolled in SNAP. sitemix writes zeros off the
+diagonal, and the first such call in an R session warns about it. The
+zeros are an assumption of independence. They were not estimated.
+[Variance smoothing and Fréchet sensitivity
 analysis](https://joonho112.github.io/sitemix/articles/a7-variance-smoothing-and-frechet.md)
-and [the Fréchet
-derivation](https://joonho112.github.io/sitemix/articles/m7-frechet-envelope-theory.md).
-Formal pairwise covariance ranges require complete same-unit marginals
-with a common finite denominator, IID plug-in variance,
-`anscombe = FALSE`, and no FPC or `binomial_bc`. Those ranges are
-raw-scale quantities. PSD-projected matrices are stress scenarios and
-need not be attainable joint covariance bounds.
+shows how far the covariance could be from zero, and [the Fréchet
+derivation](https://joonho112.github.io/sitemix/articles/m7-frechet-envelope-theory.md)
+gives the conditions for these ranges.
 
-## Choose the unit of analysis for subgroup files
+We set `vst = "none"` so that the matrix describes the proportions. With
+the default, it would hold variances on the arcsine scale. Denominators
+may differ across indicators, but each site and year must have the same
+set of indicators. Use the plural `indicators` to select and order two
+or more labels.
 
-When the publisher file carries one row per `(site, year, subgroup)`
-triple, you must pivot before estimation. The choice between Framing X
-and Framing Y depends on your question.
+## Reading a publisher’s CSV
 
-Both helpers map the fixed publisher total vocabulary `ALL`,
-`ALL STUDENT(S)`, `TOTAL`, and `OVERALL` to `ALL`; matching ignores
-case, surrounding whitespace, and punctuation between words. Framing X
-keeps the publisher spelling in `source_subgroup` for audit while using
-`ALL` in its composite key, and Framing Y uses `ALL` as the indicator.
-Alias collisions fail as duplicates. Mixed school/district/state rows
-are not routed automatically: split them into homogeneous
-reporting-level tables before pivoting.
+Check the publisher’s conventions for missing values before reading the
+file. In the small file below, a missing numerator appears as `""` or as
+`"NA"`, and an asterisk marks a suppressed count. The site IDs have
+leading zeros.
 
 ``` r
 
-# Synthetic subgroup file (5 sites × 2 subgroups × 1 year)
-subgroups <- expand.grid(
-  site_id  = paste0("S", sprintf("%03d", 1:5)),
-  year     = 2024L,
-  subgroup = c("ell", "non_ell"),
-  stringsAsFactors = FALSE
-)
-subgroups$c_jt <- c(8, 4, 7, 5, 9, 3, 10, 6, 5, 8)
-subgroups$n_jt <- c(12, 6, 11, 9, 13, 7, 15, 10, 8, 12)
-head(subgroups, 4)
-#>   site_id year subgroup c_jt n_jt
-#> 1    S001 2024      ell    8   12
-#> 2    S002 2024      ell    4    6
-#> 3    S003 2024      ell    7   11
-#> 4    S004 2024      ell    5    9
+csv_text <- 'site_id,year,indicator,c_jt,n_jt,suppression_flag
+001,2024,frpm,"",9,*
+002,2024,frpm,"NA",12,*
+003,2024,frpm,3,14,'
+
+from_csv <- read.csv(
+  text = csv_text,
+  colClasses = "character",
+  na.strings = character()
+) |>
+  as_tibble() |>
+  mutate(
+    c_jt = c_jt |> na_if("") |> na_if("NA") |> as.numeric(),
+    n_jt = as.numeric(n_jt),
+    year = as.integer(year)
+  )
+
+from_csv
+#> # A tibble: 3 × 6
+#>   site_id  year indicator  c_jt  n_jt suppression_flag
+#>   <chr>   <int> <chr>     <dbl> <dbl> <chr>           
+#> 1 001      2024 frpm         NA     9 "*"             
+#> 2 002      2024 frpm         NA    12 "*"             
+#> 3 003      2024 frpm          3    14 ""
 ```
 
-**Framing X** — each subgroup becomes its own site (composite
-`site_id`):
+We read every column as text. This keeps `001` from becoming 1 and keeps
+a blank flag different from a missing one. Then we convert the counts.
+If a count contains any other text,
+[`as.numeric()`](https://rdrr.io/r/base/numeric.html) turns it into `NA`
+and warns. Do not ignore that warning.
 
 ``` r
 
-fx <- sm_pivot_subgroups_to_sites(
+from_csv |>
+  sm_estimate_from_aggregates(
+    family = "binomial",
+    suppression_flag_value = "*"
+  ) |>
+  select(site_id, n, theta_raw, se_raw, flag_suppressed)
+#> # A tibble: 3 × 5
+#>   site_id     n theta_raw se_raw flag_suppressed
+#>   <chr>   <int>     <dbl>  <dbl> <lgl>          
+#> 1 001         9    NA     NA     TRUE           
+#> 2 002        12    NA     NA     TRUE           
+#> 3 003        14     0.214  0.110 FALSE
+```
+
+The two suppressed rows stay in the result without an estimate. We told
+the function that `"*"` marks a suppressed count. Include `""` only if
+the publisher says that a blank means suppressed. For a logical flag,
+`TRUE` means suppressed, and you can leave `suppression_flag_value` out.
+The function looks for a column called `suppression_flag`. Name a
+different one in `suppression_col`.
+
+If the counts have other column names, give them in `numerator_col`,
+`denominator_col` and `indicator_col`. These refer to the original file.
+If a publisher uses `n_jt` for the numerator, also name the column that
+contains the denominator.
+
+## Should the site identifier include the subgroup?
+
+Now consider a separate simulated table for five schools. Each school
+reports how many students took up a meal benefit in each of two groups,
+English language learners (`ell`) and other students (`non_ell`).
+
+``` r
+
+subgroups <- tribble(
+  ~site_id, ~subgroup, ~c_jt, ~n_jt,
+  "S001", "ell",       8, 12,
+  "S001", "non_ell",   3,  7,
+  "S002", "ell",       4,  6,
+  "S002", "non_ell",  10, 15,
+  "S003", "ell",       7, 11,
+  "S003", "non_ell",   6, 10,
+  "S004", "ell",       5,  9,
+  "S004", "non_ell",   5,  8,
+  "S005", "ell",       9, 13,
+  "S005", "non_ell",   8, 12
+) |>
+  mutate(year = 2024L)
+```
+
+At S001, 8 of 12 students in the first group took up the benefit, and 3
+of 7 in the second. We can keep these rates in either of two
+arrangements. The choice depends on what a site identifier should
+represent in the analysis.
+
+Before reshaping, separate schools, districts, and states if the file
+mixes reporting levels. Check that each site, year, and subgroup appears
+once.
+[`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md)
+stops if a `subgroup` column remains. To analyze just one subgroup,
+select its rows and remove the column.
+
+### One rate for each school and subgroup (Framing X)
+
+To follow each school and subgroup combination over time, give each pair
+its own identifier.
+
+``` r
+
+as_sites <- sm_pivot_subgroups_to_sites(
   subgroups,
-  subgroup_col    = "subgroup",
-  numerator_col   = "c_jt",
+  subgroup_col = "subgroup",
+  numerator_col = "c_jt",
   denominator_col = "n_jt",
-  indicator       = "frpm_take_up"
+  indicator = "take_up"
 )
-head(fx, 4)
-#> # A tibble: 4 × 9
-#>   site_id     year indicator  c_jt  n_jt suppression_flag framing source_site_id
-#>   <chr>      <int> <chr>     <int> <int> <lgl>            <chr>   <chr>         
-#> 1 S001_ell    2024 frpm_tak…     8    12 FALSE            subgro… S001          
-#> 2 S001_non_…  2024 frpm_tak…     3     7 FALSE            subgro… S001          
-#> 3 S002_ell    2024 frpm_tak…     4     6 FALSE            subgro… S002          
-#> 4 S002_non_…  2024 frpm_tak…    10    15 FALSE            subgro… S002          
-#> # ℹ 1 more variable: source_subgroup <chr>
+
+est_sites <- sm_estimate_from_aggregates(
+  as_sites,
+  family = "binomial",
+  framing = "subgroup_as_site"
+)
+
+sm_plot_estimates(est_sites)
 ```
 
-The default `partition_target = "none"` keeps each subgroup’s own
-numerator and denominator. It prepares conditional rates such as FRPM
-participation within ELL students; assigning a new site ID does not turn
-them into shares of the whole site’s population.
+![Dot plot with ten rows, two for each of five schools. At S001 the
+estimate is 66.7% for 12 English language learners and 42.9% for 7 other
+students, with standard errors of 13.6 and 18.7 percentage points. At
+the other four schools the two estimates differ by at most 7 percentage
+points.](a5-published-aggregates_files/figure-html/framing-x-1.png)
 
-For shares of a common site total, the same helper offers
-`"denominator_composition"` and `"case_composition"`. Those options
-return wide category counts for
-`sm_estimate_from_counts(family = "multinomial")`. They require mutually
-exclusive categories covering the relevant total, a complete category
-set, and one `ALL` row per site-year. The common `n_jt` is the
-category-count sum, checked against `ALL` within the supplied tolerance.
-A missing category must not be silently treated as zero. Denominator
-composition needs observed denominators but permits suppressed
-numerators; case composition needs observed numerators that are not
-suppressed.
+The ten rows are ten combinations of school and subgroup. The file still
+describes five schools. The gap at S001 is 23.8 percentage points, but
+the two estimates come from 12 and 7 students and have SEs of 13.6 and
+18.7.
 
-**Framing Y** — each subgroup becomes a marginal indicator of the
-original site. The ELL and non-ELL groups in this example represent
-different students, so the call uses
-`sampling_relation = "different_units"`. For other data, use that value
-only when the samples are known to differ; keep `"unknown"` when the
-source does not establish their relationship:
+Supply all years together so the function can check for ambiguous IDs.
+For example, site `A_B` with subgroup `C` and site `A` with subgroup
+`B_C` both yield `A_B_C`. The function stops if two pairs produce the
+same ID. Choose `separator = "|"` if it makes the pairs unique. The
+columns `source_site_id` and `source_subgroup` keep the original labels.
+
+### Two rates at each school (Framing Y)
+
+For a comparison within schools, keep the original site ID and make each
+subgroup an indicator. The two groups contain different students, so we
+set `sampling_relation = "different_units"`. Even if both groups had 12
+students, they would still be different groups.
 
 ``` r
 
-fy <- sm_pivot_subgroups_to_indicators(
+as_indicators <- sm_pivot_subgroups_to_indicators(
   subgroups,
-  subgroup_col    = "subgroup",
-  numerator_col   = "c_jt",
+  subgroup_col = "subgroup",
+  numerator_col = "c_jt",
   denominator_col = "n_jt"
 )
-head(fy, 4)
-#> # A tibble: 4 × 8
-#>   site_id  year indicator source_subgroup  c_jt  n_jt suppression_flag framing  
-#>   <chr>   <int> <chr>     <chr>           <int> <int> <lgl>            <chr>    
-#> 1 S001     2024 ell       ell                 8    12 FALSE            subgroup…
-#> 2 S001     2024 non_ell   non_ell             3     7 FALSE            subgroup…
-#> 3 S002     2024 ell       ell                 4     6 FALSE            subgroup…
-#> 4 S002     2024 non_ell   non_ell            10    15 FALSE            subgroup…
 
-est_fy <- sm_estimate_from_aggregates(
-  fy,
+est_indicators <- sm_estimate_from_aggregates(
+  as_indicators,
   family = "multivariate",
-  indicators = attr(fy, "indicator_set"),
+  indicators = c("ell", "non_ell"),
   framing = "subgroup_as_indicator",
   sampling_relation = "different_units"
 )
 ```
 
-In this example, both `fx` and `fy` retain the subgroup-specific
-fractions. `fx` represents ten subgroup-sites; `fy` represents five
-original sites with two indicators each. The pivots change that
-organization, not the counts. The default indicator pivot removes an
-entire site-year if a selected subgroup is missing or suppressed. Use
-`na_action = "keep_na"` to retain missing coordinates, then choose the
-aggregate suppression handling explicitly.
+``` r
 
-## Count suppressed and small-denominator rows
+sm_plot_estimates(est_indicators) +
+  ggplot2::labs(
+    subtitle = "Share of each subgroup that took up the benefit, 2024"
+  )
+```
 
-Before estimation, count how many rows are Tier 1
-(publisher-suppressed), Tier 2 (observed below `accountability_n`), or
-Tier 3 (observed at or above that threshold). These labels describe the
-supplied counts and threshold; they do not decide whether a publisher
-may release a result. Use
-[`sm_suppression_report()`](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md).
+![The same ten estimates in two groups of panels. The upper panels show
+the five schools for English language learners and the lower panels show
+them for other
+students.](a5-published-aggregates_files/figure-html/framing-y-plot-1.png)
+
+The ten estimates have not changed. We now have five sites, each with
+two indicators, and the panels compare schools within a subgroup. The
+indicators are named after the subgroups, so we wrote the outcome in the
+heading ourselves. The argument `framing` only labels the result.
+
+Both helpers return logical suppression flags. If the original file used
+a text marker, specify it when reshaping and leave it out when
+estimating.
+
+### A missing subgroup can remove a school
+
+By default
+[`sm_pivot_subgroups_to_indicators()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_indicators.md)
+removes a whole site-year if any selected subgroup is missing or
+suppressed. With `na_action = "keep_na"` we can inspect what was
+missing. A subgroup absent from the source gets a new row with
+`source_subgroup = NA` and `suppression_flag = TRUE`. This tells us that
+the row was added. It cannot establish why the publisher omitted it or
+how large the group was. A row already present with both counts missing
+keeps its flag, which is `FALSE` if the file has none.
+
+Exclude site-years with hidden denominators before you estimate. The
+next article shows what [a sensitivity
+analysis](https://joonho112.github.io/sitemix/articles/a6-diagnostics-and-suppression.md)
+would need in order to keep them.
+
+### When the denominator should be a site total
+
+The first rate at S001 answers the question “Among 12 English language
+learners, how many took up the benefit?” Suppose the publisher also
+supplies an `ALL` row with 11 cases among 19 students. Two other
+proportions then become relevant.
+
+| Question about S001 | Proportion | `partition_target` |
+|:---|:---|:---|
+| What share of all students were English language learners? | 12/19 | `"denominator_composition"` |
+| What share of students who took up the benefit were English language learners? | 8/11 | `"case_composition"` |
+
+For either share,
+[`sm_pivot_subgroups_to_sites()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_sites.md)
+returns wide category counts for
+`sm_estimate_from_counts(family = "multinomial")`. The groups must cover
+the relevant population exactly once. Each site-year needs the same
+complete set of at least two categories and one total row. Report an
+actual zero for an empty group. An absent group gives no evidence that
+its size was zero.
+
+The common `n_jt` is the sum of the selected category counts. Both the
+sum and the corresponding published total must be positive and agree
+within `partition_tolerance`. Agreement alone cannot rule out
+overlapping groups. The share of all students uses the group sizes and
+allows suppressed numerators. The share of students who took up the
+benefit requires the count for every group and for the total.
+
+Publishers name the row for all students in different ways, such as
+`TOTAL` or `All Students`. Both functions call it `ALL`. If a site-year
+has two rows for all students under different names, they stop.
+
+## How many rows did the publisher withhold?
+
+In an analysis of published data, run
+[`sm_suppression_report()`](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md)
+on the original rows before filtering or reshaping. Otherwise a
+site-year lost while reshaping would be absent from the report. We
+return to the 100 published rows.
 
 ``` r
 
-d0_with_subgroup <- d0_frpm
-d0_with_subgroup$subgroup <- "all"
-report <- sm_suppression_report(
-  d0_with_subgroup,
-  by              = c("subgroup", "year"),
-  numerator_col   = "c_jt",
-  denominator_col = "n_jt",
-  indicator_col   = "indicator",
-  subgroup_col    = "subgroup"
-)
-print(as.data.frame(report), row.names = FALSE)
-#>  subgroup year n_rows n_tier1 n_tier2 n_tier3 n_suppressed_hidden_denominator
-#>       all 2024     50       0      33      17                               0
-#>  n_denominator_missing pct_suppressed pct_below_accountability
-#>                      0              0                     0.66
-#>  median_n_suppressed denominator_observed_on_suppressed suppression_sources
-#>                   NA                               TRUE                    
-#>       recommended_action sensitivity_role
-#>  no_suppression_detected             none
-#>  sensitivity_numeric_variance_available sensitivity_requires_acknowledgement
-#>                                   FALSE                                FALSE
-#>  upper_bound_role upper_bound_numeric_variance_available
-#>    not_applicable                                  FALSE
-#>  upper_bound_requires_acknowledgement
-#>                                 FALSE
+published |>
+  sm_suppression_report(by = c("indicator", "year")) |>
+  select(indicator, n_rows, n_tier1, n_tier2, n_tier3, pct_below_accountability)
+#> # A tibble: 2 × 6
+#>   indicator n_rows n_tier1 n_tier2 n_tier3 pct_below_accountability
+#>   <chr>      <int>   <int>   <int>   <int>                    <dbl>
+#> 1 frpm          50       0      33      17                     0.66
+#> 2 snap          50       0      33      17                     0.66
 ```
 
-This complete simulated slice has no suppressed rows. On a publisher
-file, `pct_suppressed` reports their share on a 0–1 scale. The default
-`suppression = "drop"` retains those rows with missing estimates and
-SEs.
+For each outcome, none of the 50 rows was suppressed (Tier 1), 33 had
+fewer than 30 students (Tier 2), and 17 had at least 30 (Tier 3). The
+threshold is the default `accountability_n`. The last column is the
+share in Tiers 1 and 2 combined, 33/50=0.66. Release decisions depend on
+the publisher’s rules.
 
-If a separate variance-sensitivity analysis is warranted,
-`suppression = "upper_bound"` with explicit acknowledgement stores
-`sensitivity_*` fields. With an observed denominator it uses the
-Bernoulli variance at p = 0.5; it does not fill in a suppressed
-proportion. This option requires `vst = "arcsine"` and
-`anscombe = FALSE`. Hidden denominators leave even the numeric
-sensitivity variances missing. Neither kind of suppressed row can supply
-an ordinary `V` or Fréchet input.
+How uncertain could a suppressed rate be? With
+`suppression = "upper_bound"` the estimate stays missing, and the
+package reports the largest variance that a rate from that many students
+could have. [The next
+article](https://joonho112.github.io/sitemix/articles/a6-diagnostics-and-suppression.md)
+works through an example.
 
-## Check the example outputs
+## Where to go next
 
-``` r
-
-stopifnot(nrow(est_d0) == 50L)
-stopifnot(identical(unique(est_d0$estimate_scale), "arcsine"))
-stopifnot(nrow(est_d1) == 100L)  # 50 sites × 2 marginals
-stopifnot(est_d1$V[[1]]$vcov_method == "working_independence")
-stopifnot(all(diag(as.matrix(est_d1$V[[1]])) > 0))
-stopifnot(max(abs(as.matrix(est_d1$V[[1]])[lower.tri(as.matrix(est_d1$V[[1]]))])) < 1e-12)
-stopifnot(nrow(fx) == 10L)  # 5 sites × 2 subgroups
-stopifnot(nrow(fy) == 10L)
-```
-
-## Related examples
-
-- [Checking estimates and handling suppressed
-  data](https://joonho112.github.io/sitemix/articles/a6-diagnostics-and-suppression.md)
-  for the full three-tier audit workflow.
-- [Variance smoothing and Fréchet sensitivity
-  analysis](https://joonho112.github.io/sitemix/articles/a7-variance-smoothing-and-frechet.md)
-  for D1 raw pairwise Fréchet intervals and projected stress scenarios.
-- [Sampling uncertainty from published
-  aggregates](https://joonho112.github.io/sitemix/articles/m5-aggregate-engines.md)
-  for the formal derivations.
+[Checking estimates and handling suppressed
+data](https://joonho112.github.io/sitemix/articles/a6-diagnostics-and-suppression.md)
+traces flagged estimates back to the source counts. [Sampling
+uncertainty from published
+aggregates](https://joonho112.github.io/sitemix/articles/m5-aggregate-engines.md)
+derives the variance of a comparison when the overlap is unknown.
+[Variance smoothing and Fréchet sensitivity
+analysis](https://joonho112.github.io/sitemix/articles/a7-variance-smoothing-and-frechet.md)
+examines how assumptions about that overlap affect a joint analysis.

@@ -2,290 +2,318 @@
 
 Abstract
 
-Choose between overlapping binary indicators and mutually exclusive
-categories, then estimate their site-level proportions and covariance.
-Examples show how to interpret raw-scale matrices alongside transformed
-standard errors and why multinomial covariance can be singular.
+Can one student contribute to both counts? We use a site’s program
+indicators and a simulated language classification to show how that
+question determines the covariance calculation. We also examine what
+happens when a student has a missing value or a category has no members.
 
-Estimates for several indicators measured on the same students can have
-dependent sampling errors. To retain their covariance, set `vjt = TRUE`.
-First choose the estimation family from how the variables are recorded.
+Suppose we want to compare the proportion of students eligible for free
+or reduced-price meals (FRPM) with the proportion enrolled in SNAP. A
+student may contribute to both counts. Now suppose we classify each
+student by one primary language and compare two language groups. By
+construction no student contributes to both counts. What difference does
+this make to the precision of our comparisons?
 
-The examples use 50 simulated sites in `prek_sim` and an added simulated
-language category. They describe no real children or programs and are
-not empirical Pre-K findings. See [Choosing an input
+We use the same 50 simulated sites in `prek_sim` for both analyses,
+adding a simulated language variable for the second. These examples
+illustrate the calculations without describing any real children or
+programs. [Choosing an input
 format](https://joonho112.github.io/sitemix/articles/a2-input-formats.md)
-for the distinction between student records, counts, and published
-aggregates.
+discusses student records, counts and published tables.
 
 ## Choose from the observed variables
 
 | Data | Family and argument | Information used for covariance |
 |:---|:---|:---|
-| Several binary indicators on the same students; a student may have more than one | `family = "multivariate"`, `indicators = c(...)` (B) | Marginal and pairwise co-occurrence counts from the same observations |
-| One categorical variable; every retained student belongs to exactly one category | `family = "multinomial"`, `indicator = "..."` (C) | Category counts that sum to the shared site-year denominator |
+| Several binary indicators that may apply to the same student | `family = "multivariate"`, `indicators = c(...)` (B) | Number of students in each group and in each pair of groups |
+| One categorical variable with exactly one category per student | `family = "multinomial"`, `indicator = "..."` (C) | Number of students in each category, adding up to the number at the site |
 
-FRPM, SNAP, WIC, and TANF are overlapping binary indicators: a student
-can have any combination of these statuses. Primary language, recorded
-as exactly one of English, Spanish, or Other, is a multinomial category.
-The categories must be mutually exclusive and together cover all
-retained observations. A set of categories with omitted observations or
-overlapping membership does not meet that requirement.
+A student’s FRPM eligibility and enrollment in SNAP, WIC and TANF give
+us four binary indicators. In contrast, we will assign each student one
+label for primary language, English, Spanish or Other. The distinction
+rests on the recording rule. If families could list several languages,
+we would need binary indicators for those responses as well.
 
-For B, the same student records supply the marginal proportions and the
-proportion positive for each pair of indicators. A pair’s covariance can
-be positive, negative, or zero; the possibility of overlapping
-membership does not determine its value. With C, the category
-proportions sum to one, and the covariance matrix must respect that
-constraint.
-
-Both families also accept complete sufficient counts through
-[`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md).
-B requires every marginal and pairwise co-occurrence count from a common
-sample, in the supplied indicator order. Count-based covariance is
-supported for two or three overlapping indicators; use student records
-for `vjt = TRUE` with four or more. C requires every category count,
-with an exact sum of `n_jt` per site-year. A category with zero count
-must remain in the specified category set.
-
-Separate published marginal counts, without the joint counts, use the D1
-aggregate method. Equal denominators alone do not establish that the
-same students were observed. D1 working independence does not recover
-joint counts and is not a multinomial composition; see [Estimating
-proportions from published
-aggregates](https://joonho112.github.io/sitemix/articles/a5-published-aggregates.md).
+When two indicators can overlap, we need to know how often they actually
+do. Depending on the joint count, the estimated covariance can be
+positive, negative or zero. For mutually exclusive categories we already
+know the joint count is zero.
 
 ## Estimate overlapping binary indicators
 
-Use `indicators` to name the four binary columns and `vjt = TRUE` to
-request their joint covariance:
+We start with the four indicators for 2024. We give their names in
+`indicators` and request a covariance matrix with `vjt = TRUE`.
 
 ``` r
 
-benefits_2024 <- sm_estimate(
-  subset(prek_sim, year == 2024),
-  family     = "multivariate",
+library(sitemix)
+library(dplyr)
+
+students <- prek_sim |>
+  filter(year == 2024)
+
+benefits <- sm_estimate(
+  students,
+  family = "multivariate",
   indicators = c("frpm", "snap", "wic", "tanf"),
-  vjt        = TRUE
+  vjt = TRUE
 )
-head(benefits_2024, 4)
-#> sitemix_estimates: 4 rows x 20 columns | family=multivariate | role=summary_uncertainty
-#> groups=1 sites=1 years=1 indicators=4 V=TRUE K=TRUE
-#> # A tibble: 4 × 20
-#>   site_id  year indicator theta_raw theta_hat se_raw    se     n n_eff
-#>   <chr>   <int> <chr>         <dbl>     <dbl>  <dbl> <dbl> <int> <dbl>
-#> 1 S001     2024 frpm          0.111     0.340 0.105  0.167     9     9
-#> 2 S001     2024 snap          0.222     0.491 0.139  0.167     9     9
-#> 3 S001     2024 wic           0.111     0.340 0.105  0.167     9     9
-#> 4 S001     2024 tanf          0         0     0.0763 0.167     9     9
-#> # ℹ 11 more variables: estimate_scale <chr>, transform <chr>, var_method <chr>,
-#> #   flag_small_n <lgl>, flag_zero_cell <lgl>, input_mode <chr>,
-#> #   flag_suppressed <lgl>, framing <chr>, flag_below_accountability <lgl>,
-#> #   V <list>, K <int>
+
+benefits |>
+  filter(site_id == "S001") |>
+  select(indicator, n, theta_raw, se_raw)
+#> # A tibble: 4 × 4
+#>   indicator     n theta_raw se_raw
+#>   <chr>     <int>     <dbl>  <dbl>
+#> 1 frpm          9     0.111 0.105 
+#> 2 snap          9     0.222 0.139 
+#> 3 wic           9     0.111 0.105 
+#> 4 tanf          9     0     0.0763
 ```
 
-The result has four rows per site-year, one per indicator. Each row
-carries the same site-year covariance object in `V`; these are repeated
-copies of one group matrix, not four independent matrices. The first
-object is for site `S001` in 2024:
+The four rows describe the same nine students at S001. Together they
+share one covariance matrix, which
+[`sm_plot_covariance()`](https://joonho112.github.io/sitemix/reference/sm_plot_covariance.md)
+draws.
 
 ``` r
 
-V_S001 <- benefits_2024$V[[1L]]
-round(as.matrix(V_S001), 4)
-#>         frpm    snap     wic   tanf
-#> frpm  0.0110 -0.0027 -0.0014 0.0000
-#> snap -0.0027  0.0192  0.0096 0.0000
-#> wic  -0.0014  0.0096  0.0110 0.0000
-#> tanf  0.0000  0.0000  0.0000 0.0058
-V_S001$vcov_scale
-#> [1] "raw"
-V_S001$vcov_method
-#> [1] "sur"
+sm_plot_covariance(benefits, site_id = "S001")
 ```
 
-The matrix rows and columns identify the indicators, and `vcov_method`
-is `"sur"`, the package’s label for covariance calculated from their
-joint observations. `vcov_scale = "raw"` means that it describes the raw
-proportions in `theta_raw`. This scale is a package choice; the matrix
-is not automatically transformed with the row estimates.
+![Covariance matrix for FRPM, SNAP, WIC and TANF at S001. The variances
+on the diagonal are 0.0110, 0.0192, 0.0110 and 0.00582. The covariance
+is -0.00274 for FRPM and SNAP, -0.00137 for FRPM and WIC, and 0.00960
+for SNAP and WIC. The covariances with TANF are
+0.](a4-multivariate-multinomial_files/figure-html/overlapping-matrix-1.png)
 
-By default, `theta_hat` and `se` use the arcsine scale. Consequently,
-`sqrt(diag(V))` should be compared with `se_raw` for B, not with the
-transformed `se`. Keep `vcov_scale` and the matrix’s indicator order
-when using the result in a joint analysis.
+These variances and covariances treat the nine students as independent
+draws from the population that S001 serves. The four indicators for one
+student may be related in any way. If we only wanted to describe these
+nine, every entry would be zero.
+
+One of the nine students was eligible for meals, and two were enrolled
+in SNAP. None met both conditions. The estimated covariance of the two
+proportions is therefore (0 - (1/9)(2/9))/9, about -0.0027. The one
+student enrolled in WIC was also enrolled in SNAP, and that covariance
+is positive. No student was enrolled in TANF, so its covariances are
+zero.
+
+On the diagonal are the variances, the squares of `se_raw`. For TANF the
+usual formula would give a variance of zero. The value 0.0058 is the
+square of the default Wilson SE, 0.076. [Estimating proportions for a
+binary
+indicator](https://joonho112.github.io/sitemix/articles/a3-scenario-binomial.md)
+explains this adjustment. The matrix describes the proportions even
+though `theta_hat` and `se` use the arcsine scale by default.
+
+To calculate with the matrix, take it from the column `V`. The four rows
+hold the same matrix, and we use the first.
+
+``` r
+
+s001 <- benefits |>
+  filter(site_id == "S001")
+
+as.matrix(s001$V[[1]])["frpm", "snap"]
+#> [1] -0.002743484
+```
+
+### Check who enters the common denominator
+
+What if we know a student’s meal eligibility but lack a SNAP record? By
+default, sitemix omits that student from both calculations. To see the
+effect, we remove all nine FRPM values at S001 and three SNAP values at
+S002. The call warns that it drops records with missing values. Use
+`na_action = "error"` to stop instead.
+
+``` r
+
+incomplete <- students |>
+  mutate(
+    frpm = if_else(site_id == "S001", NA, frpm),
+    snap = if_else(site_id == "S002" & row_number() <= 3, NA, snap),
+    .by = site_id
+  )
+
+retained <- sm_estimate(
+  incomplete,
+  family = "multivariate",
+  indicators = c("frpm", "snap")
+)
+#> Warning: Rows with missing indicator values will be dropped.
+#> ℹ Actual: `12 missing in frpm, snap`.
+#> ℹ Fix: Inspect attr(sm_diagnose(x, verbose = FALSE), "student_counts") for complete rows by site and year.
+
+check <- sm_diagnose(retained, verbose = FALSE)
+
+attr(check, "student_counts") |>
+  filter(site_id %in% c("S001", "S002")) |>
+  select(site_id, year, n_input, n_complete, dropped)
+#> # A tibble: 2 × 5
+#>   site_id  year n_input n_complete dropped
+#>   <chr>   <int>   <int>      <int> <lgl>  
+#> 1 S001     2024       9          0 TRUE   
+#> 2 S002     2024      10          7 FALSE
+```
+
+S001 has no estimate. At S002, all ten students still have an FRPM
+record, yet both estimates now use seven students. They describe
+students with complete records, who may differ from those with a missing
+value. Adding `n` across the two rows would count those students twice.
+If you change the set of indicators, check who remains before comparing
+estimates.
 
 ## Estimate mutually exclusive categories
 
-`prek_sim` has no categorical language variable. The following code
-simulates one label for every student, using the fixed seed for this
-article. The specified probabilities are example settings.
+The original records contain no language variable. We add a single label
+for each student. The probabilities 0.70, 0.25 and 0.05 are choices for
+this example, and the seed makes it repeatable.
 
 ``` r
 
-language_data <- transform(
-  prek_sim,
-  primary_language = sample(
-    c("english", "spanish", "other"),
-    nrow(prek_sim),
-    replace = TRUE,
-    prob    = c(0.70, 0.25, 0.05)
-  )
-)
-language_data <- language_data[
-  c("student_id", "site_id", "year", "primary_language")
-]
-head(language_data, 5)
-#>   student_id site_id year primary_language
-#> 1    ST00001    S001 2021          english
-#> 2    ST00002    S001 2021          english
-#> 3    ST00003    S001 2021          english
-#> 4    ST00004    S001 2021          spanish
-#> 5    ST00005    S001 2021          english
-```
+set.seed(1)
 
-Use `indicator` to name this single categorical column and
-`family = "multinomial"` to estimate all of its category proportions:
+languages <- prek_sim |>
+  mutate(
+    primary_language = sample(
+      c("english", "spanish", "other"),
+      size = n(),
+      replace = TRUE,
+      prob = c(0.70, 0.25, 0.05)
+    )
+  ) |>
+  filter(year == 2024)
 
-``` r
-
-language_2024 <- sm_estimate(
-  subset(language_data, year == 2024),
-  family    = "multinomial",
+language <- sm_estimate(
+  languages,
+  family = "multinomial",
   indicator = "primary_language",
-  vjt       = TRUE
+  vjt = TRUE
 )
-head(language_2024, 6)
-#> sitemix_estimates: 6 rows x 20 columns | family=multinomial | role=summary_uncertainty
-#> groups=2 sites=2 years=1 indicators=3 V=TRUE K=TRUE
-#> # A tibble: 6 × 20
-#>   site_id  year indicator theta_raw theta_hat se_raw    se     n n_eff
-#>   <chr>   <int> <chr>         <dbl>     <dbl>  <dbl> <dbl> <int> <dbl>
-#> 1 S001     2024 english       0.778     1.08  0.139  0.167     9     9
-#> 2 S001     2024 other         0         0     0.0763 0.167     9     9
-#> 3 S001     2024 spanish       0.222     0.491 0.139  0.167     9     9
-#> 4 S002     2024 english       0.7       0.991 0.145  0.158    10    10
-#> 5 S002     2024 other         0         0     0.0708 0.158    10    10
-#> 6 S002     2024 spanish       0.3       0.580 0.145  0.158    10    10
-#> # ℹ 11 more variables: estimate_scale <chr>, transform <chr>, var_method <chr>,
-#> #   flag_small_n <lgl>, flag_zero_cell <lgl>, input_mode <chr>,
-#> #   flag_suppressed <lgl>, framing <chr>, flag_below_accountability <lgl>,
-#> #   V <list>, K <int>
+
+language |>
+  filter(site_id == "S001") |>
+  select(indicator, n, theta_raw, se_raw)
+#> # A tibble: 3 × 4
+#>   indicator     n theta_raw se_raw
+#>   <chr>     <int>     <dbl>  <dbl>
+#> 1 english       9     0.778 0.139 
+#> 2 other         9     0     0.0763
+#> 3 spanish       9     0.222 0.139
 ```
 
-The result has three rows per site-year, one per category. Within each
-site-year, the raw proportions in `theta_raw` sum to one. The covariance
-matrix for `S001` is:
+At S001 seven students have the label English and two have Spanish. Why
+do we also see a row for Other? That category occurs at other sites, so
+it enters every site’s result.
 
 ``` r
 
-V_lang_S001 <- as.matrix(language_2024$V[[1L]])
-round(V_lang_S001, 4)
-#>         english other spanish
-#> english  0.0192     0 -0.0192
-#> other    0.0000     0  0.0000
-#> spanish -0.0192     0  0.0192
+sm_plot_covariance(language, site_id = "S001")
 ```
 
-This matrix also uses the raw-proportion scale, while the default
-`theta_hat` and `se` remain on the arcsine scale. Its method label is
-`"multinomial"`. Because the category proportions have a fixed sum, the
-covariance row sums are zero up to numerical rounding:
+![Covariance matrix for English, Other and Spanish at S001. The
+variances of English and Spanish are both 0.0192, and their covariance
+is -0.0192. The row and the column for Other contain only
+zeros.](a4-multivariate-multinomial_files/figure-html/language-matrix-1.png)
 
-``` r
+The English and Spanish proportions both have a variance of about
+0.0192, and their covariance is -0.0192. All nine students belong to one
+of these two categories. If one more student had been in the first, one
+fewer would have been in the second.
 
-rowSums(V_lang_S001)
-#> english   other spanish 
-#>       0       0       0
-```
+For categories that cover every student the proportions sum to one. This
+**simplex** constraint makes each row of the matrix sum to zero. The
+matrix is therefore singular, and we cannot invert it. That is the
+expected result.
 
-This sum-to-one constraint is called the **simplex** constraint. It
-makes the covariance matrix singular: the category estimates cannot vary
-independently. Singularity is expected here and does not itself indicate
-an invalid matrix.
-
-If `S` categories have positive observed counts, the matrix’s
-`positive_support` field is `S` and `matrix_rank` records `S - 1`. This
-is the analytic support rank. It remains the recorded value when an
-exact census under a supplied finite-population design makes the actual
-covariance matrix zero. A census therefore has numerical rank zero even
-if `matrix_rank` is positive.
-
-A category with no observations at a site has an exact zero row and
-column in its multinomial matrix. This zero in the estimated matrix does
-not establish that membership in the category is impossible. With the
-default Wilson boundary treatment and no finite-population correction,
-that category still has a positive scalar `se_raw`. Its squared value
-does not replace the zero matrix diagonal, which is needed to preserve
-the simplex constraint. The `diag_contract` field records this boundary
-exception. At an exact census, the finite-population correction makes
-sampling uncertainty zero. See [Covariance for multinomial
+Compare Other with TANF in the first figure. No student belongs to
+either group, and `se_raw` is 0.076 for both. But Other has zeros in its
+entire row and column. A positive variance there would break the zero
+sum. The SE in the table and the diagonal of the matrix therefore
+disagree for an empty category. Use `se_raw` to report the proportion by
+itself and the matrix to calculate with several categories. An empty
+category at a site can still occur in the population. [Covariance for
+multinomial
 proportions](https://joonho112.github.io/sitemix/articles/m4-multinomial-simplex.md)
-for the formulas and the distinction between scalar boundary uncertainty
-and the joint matrix.
+gives the derivation and discusses a census.
 
-## Use individual estimates or joint covariance
+Categories appear in the order of their labels, sorted by UTF-8 bytes.
+For a factor, sitemix follows the order of its levels and omits levels
+that do not occur. To keep a category that is absent from the entire
+sample, provide a column of zeros in a table of counts.
 
-For analyses that treat each indicator separately, select the estimates,
-standard errors, scale, and calculation method from this complete
-example:
+## What does this mean for a comparison?
 
-``` r
+The variance of a difference is the sum of the two variances minus twice
+their covariance. We read all three numbers from the figures.
 
-scalar_inputs <- split(
-  as.data.frame(benefits_2024[, c(
-    "site_id", "year", "indicator", "theta_hat", "se",
-    "estimate_scale", "var_method"
-  )]),
-  benefits_2024$indicator
-)
-names(scalar_inputs)
-#> [1] "frpm" "snap" "tanf" "wic"
-```
+| Difference at S001 | Estimate | SE with the covariance | SE if we ignored it |
+|:---|---:|---:|---:|
+| FRPM - SNAP | -11.1 | 100\sqrt{0.0110+0.0192+2(0.0027)}=18.9 | 17.4 |
+| English - Spanish | 55.6 | 100\sqrt{0.0192+0.0192+2(0.0192)}=27.7 | 19.6 |
 
-These tables keep `theta_hat` with its matching `se` and
-`estimate_scale`. They omit cross-indicator covariance, so they are not
-sufficient for comparisons or combinations that require joint
-uncertainty. Use the complete site-year `V` matrix and its corresponding
-raw estimates for a raw-scale joint analysis. Match the indicator order
-before calculating contrasts. A linear contrast uses the covariance
-matrix without requiring its inverse, so a valid singular multinomial
-matrix can still be used. See [Using estimates and covariance matrices
-in further
+All values are in percentage points. Both covariances at S001 are
+negative, and so both differences are less precise than separate SEs
+would suggest. For mutually exclusive categories, the covariance is
+never positive. For overlapping indicators we need the joint count. SNAP
+and WIC at S001 have a positive covariance, which would make their
+difference more precise.
+
+This calculation needs no inverse, so it also works for the singular
+matrix. [Using estimates and covariance matrices in further
 analyses](https://joonho112.github.io/sitemix/articles/a8-downstream-workflows.md)
-for the required checks and extraction examples.
+repeats it for all 50 sites.
 
-## Check the example results
-
-The following checks confirm the expected row counts, methods, raw B
-covariance scale, positive semidefiniteness of the first B matrix, and
-the zero-sum constraint for the first C matrix:
+If we plan to fit a separate model for each indicator, we do not need
+the matrix. Choose the columns first and then the rows. sitemix stops if
+we keep the matrix with only some of its indicators.
 
 ``` r
 
-stopifnot(nrow(benefits_2024) == 200L)  # 50 sites × 4 indicators
-stopifnot(inherits(benefits_2024$V[[1]], "sm_vcov"))
-stopifnot(benefits_2024$V[[1]]$vcov_method == "sur")
-stopifnot(benefits_2024$V[[1]]$vcov_scale == "raw")
-stopifnot(min(eigen(as.matrix(benefits_2024$V[[1]]),
-                    symmetric = TRUE)$values) >= -1e-10)
-stopifnot(nrow(language_2024) == 150L)  # 50 sites × 3 categories
-stopifnot(language_2024$V[[1]]$vcov_method == "multinomial")
-stopifnot(max(abs(rowSums(as.matrix(language_2024$V[[1]])))) < 1e-10)
+benefits |>
+  select(site_id, year, indicator, theta_hat, se, estimate_scale) |>
+  filter(indicator == "frpm") |>
+  head(3)
+#> # A tibble: 3 × 6
+#>   site_id  year indicator theta_hat    se estimate_scale
+#>   <chr>   <int> <chr>         <dbl> <dbl> <chr>         
+#> 1 S001     2024 frpm          0.340 0.167 arcsine       
+#> 2 S002     2024 frpm          1.11  0.158 arcsine       
+#> 3 S003     2024 frpm          0.785 0.177 arcsine
 ```
+
+## If your data are counts
+
+With
+[`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md),
+supply the number of students in each group and in every pair for B, all
+from the same students. The function can estimate this matrix from
+counts for two or three indicators. For four or more, use student
+records to request `vjt = TRUE`. For C, supply the counts for all
+categories, including zeros. They must sum to `n_jt` for each site and
+year.
+
+If a published table gives only separate totals, the covariance is
+unknown. The matrix from
+[`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md)
+then contains zeros that assume independence. Even equal denominators
+can refer to different students. See [Estimating proportions from
+published
+aggregates](https://joonho112.github.io/sitemix/articles/a5-published-aggregates.md).
 
 ## Examine the uncertainty in more detail
 
 - [Checking estimates and handling suppressed
   data](https://joonho112.github.io/sitemix/articles/a6-diagnostics-and-suppression.md)
-  for `level = "vcov"` diagnostics including the smallest eigenvalue,
-  PSD tolerance, and estimate/covariance scale compatibility.
+  for checks of the covariance matrices.
 - [Using estimates and covariance matrices in further
   analyses](https://joonho112.github.io/sitemix/articles/a8-downstream-workflows.md)
   for using estimates and joint covariance in another analysis.
 - [Covariance for overlapping binary
   indicators](https://joonho112.github.io/sitemix/articles/m3-multivariate-sur-covariance.md)
-  for the formal SUR derivation.
+  for the calculation from joint counts and its relation to seemingly
+  unrelated regressions, the `"sur"` in `vcov_method`.
 - [Covariance for multinomial
   proportions](https://joonho112.github.io/sitemix/articles/m4-multinomial-simplex.md)
-  for the formal simplex-covariance derivation.
+  for the formal derivation for categories.

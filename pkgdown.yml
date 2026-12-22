@@ -1,4 +1,4 @@
-pandoc: '3.9'
+pandoc: 3.8.3
 pkgdown: 2.2.0
 pkgdown_sha: ~
 articles:
@@ -19,7 +19,7 @@ articles:
   m6-variance-smoothing-theory: m6-variance-smoothing-theory.html
   m7-frechet-envelope-theory: m7-frechet-envelope-theory.html
   m8-output-contract: m8-output-contract.html
-last_built: 2026-10-03T18:14Z
+last_built: 2026-12-22T16:36Z
 urls:
   reference: https://joonho112.github.io/sitemix/reference
   article: https://joonho112.github.io/sitemix/articles

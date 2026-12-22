@@ -1,98 +1,112 @@
-# sitemix: Site- and group-level proportions, proportions, and sampling uncertainty
+# sitemix: Site- and group-level proportions and sampling uncertainty
 
-`sitemix` estimates site- and group-level proportions and their sampling
-uncertainty. Use
-[`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
-for student rows,
-[`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md)
-for sufficient counts, or
-[`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md)
-for published summaries. The results include point estimates, standard
-errors, and optional within-site covariance matrices.
+Estimate a proportion and its standard error for each site and year. For
+example, what proportion of the students at a site are eligible for free
+or reduced-price meals? Choose a function based on the records you have.
 
+## Choosing a function
+
+- One row per student:
+
+  Use
+  [`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md).
+  For a first analysis, try the simulated records for 50 sites in
+  [prek_sim](https://joonho112.github.io/sitemix/reference/prek_sim.md).
+  See
+  [`vignette("a1-getting-started", package = "sitemix")`](https://joonho112.github.io/sitemix/articles/a1-getting-started.md).
+
+- Counts for each site and year:
+
+  Use
+  [`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md)
+  if you have all the counts needed for the analysis. For overlapping
+  indicators, these include the number of students who meet both
+  conditions for each pair. The examples in
+  [prek_sim](https://joonho112.github.io/sitemix/reference/prek_sim.md)
+  show how to load the corresponding counts.
+
+- A published table:
+
+  Use
+  [`sm_suppression_report()`](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md)
+  to count the rows the publisher suppressed. Use
+  [`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md)
+  for one numerator and denominator (D0) or several indicators with
+  separate totals (D1).
+
+## Reading the estimates
+
+For a single binary indicator (A), report `theta_raw` with `se_raw` on
+the proportion scale. To work on the analysis scale, use `theta_hat`
+with `se`. Check `estimate_scale` to see which transformation was used.
 [`sm_diagnose()`](https://joonho112.github.io/sitemix/reference/sm_diagnose.md)
-checks the returned estimates and uncertainty at the summary, row, or
-covariance level. Before estimating from published data,
-[`sm_suppression_report()`](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md)
-summarizes suppressed rows and sample-size reporting thresholds.
+summarizes the sample sizes and flags estimates that warrant a closer
+look.
 
-## Estimation families and aggregate inputs
-
-The package supports the following cases. Covariance matrices are
-included when `vjt = TRUE`; see
-[`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
-for supported options and input requirements.
-
-- **Scenario A — binomial**:
-
-  One binary indicator per site-year, supplied as student rows or
-  sufficient counts. The covariance matrix is \\1 \times 1\\.
-
-- **Scenario B — multivariate**:
-
-  Overlapping binary indicators per site-year with seemingly unrelated
-  regression (SUR) covariance. Input is student rows or complete
-  sufficient counts containing marginal and pairwise co-occurrence
-  counts. The covariance is \\K \times K\\, where \\K\\ is the number of
-  indicators.
-
-- **Scenario C — multinomial**:
-
-  Mutually exclusive categories whose counts sum to the denominator. The
-  covariance has simplex structure and analytic support rank \\S - 1\\,
-  where \\S\\ is the number of categories with positive observed counts.
-  Input is student rows or complete category counts, not published D1
-  marginals.
-
-- **Scenario D0 — aggregate binomial**:
-
-  Published numerator and denominator for one indicator per site-year.
-
-- **Scenario D1 — aggregate marginal**:
-
-  Multiple published marginal proportions per site-year. Marginals alone
-  do not identify cross-indicator covariance; the optional matrix
-  assumes working independence. See
-  [`sm_frechet_envelope()`](https://joonho112.github.io/sitemix/reference/sm_frechet_envelope.md)
-  for pairwise intervals and projected dependence scenarios.
-
-## Examples and methods
-
-The applied vignettes (a1 to a9) show how to prepare inputs, estimate
-proportions, check uncertainty, and use the results in further analyses.
-Start with
-[`vignette("a1-getting-started", package = "sitemix")`](https://joonho112.github.io/sitemix/articles/a1-getting-started.md).
-The methods vignettes (m1 to m8) explain the sampling assumptions,
-standard-error and covariance calculations, and sensitivity analyses.
-Start with
+What would vary if we sampled again? A standard error depends on the
+population we want to describe and how we sampled it. See
 [`vignette("m1-statistical-foundations", package = "sitemix")`](https://joonho112.github.io/sitemix/articles/m1-statistical-foundations.md).
+The formulas in the installed vignettes need an internet connection.
+Without one they appear as LaTeX code.
 
-The examples draw on
-[prek_sim](https://joonho112.github.io/sitemix/reference/prek_sim.md), a
-fully simulated panel of 50 pre-kindergarten sites; the complete case
-study uses this simulated panel. A corresponding count table is
-available in `inst/extdata/prek_sim_counts.rds`; see
-[prek_sim](https://joonho112.github.io/sitemix/reference/prek_sim.md)
-for the data description and file access examples.
+## Plotting the results
+
+[`sm_plot_estimates()`](https://joonho112.github.io/sitemix/reference/sm_plot_estimates.md)
+shows each proportion beside its standard error.
+[`sm_plot_trends()`](https://joonho112.github.io/sitemix/reference/sm_plot_trends.md)
+follows a few sites over time, and
+[`sm_plot_se()`](https://joonho112.github.io/sitemix/reference/sm_plot_se.md)
+shows how the standard errors depend on the number of students. For a
+covariance matrix, use
+[`sm_plot_covariance()`](https://joonho112.github.io/sitemix/reference/sm_plot_covariance.md).
+[`sm_plot_smoothing()`](https://joonho112.github.io/sitemix/reference/sm_plot_smoothing.md)
+and
+[`sm_plot_frechet()`](https://joonho112.github.io/sitemix/reference/sm_plot_frechet.md)
+show the results of
+[`sm_smooth_variance()`](https://joonho112.github.io/sitemix/reference/sm_smooth_variance.md)
+and
+[`sm_frechet_envelope()`](https://joonho112.github.io/sitemix/reference/sm_frechet_envelope.md).
+Each function returns a `ggplot` object that you can edit. These
+functions need the ggplot2 package. The estimation functions work
+without it.
+
+## Several proportions at one site
+
+With `vjt = TRUE`, the result includes a covariance matrix for each site
+and year. A single indicator gives a one-by-one matrix. For overlapping
+indicators (B), joint counts tell us how often two indicators occur
+together. For mutually exclusive categories (C), the category counts
+must sum to the denominator. Since the proportions sum to one, their
+covariance matrix is singular. See
+[`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
+for the sampling assumptions and the effect of empty categories.
+
+Published totals for each indicator alone (D1) do not tell us who meets
+both conditions. The optional matrix sets these covariances to zero. Use
+[`sm_frechet_envelope()`](https://joonho112.github.io/sitemix/reference/sm_frechet_envelope.md)
+to examine how other assumptions about overlap would affect the
+analysis.
+
+## Citing sitemix
+
+`citation("sitemix")` gives separate entries for the installed software
+and for Lee and Hooper (2026), *SoftwareX* 36, 103131,
+[doi:10.1016/j.softx.2026.103131](https://doi.org/10.1016/j.softx.2026.103131)
+. The article used version 0.3.1.
 
 ## See also
 
-- [`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
-  for estimation options and returned columns.
+[`sm_vcov()`](https://joonho112.github.io/sitemix/reference/sm_vcov.md)
+describes the objects in `V`. Use
+[`as.matrix()`](https://rdrr.io/r/base/matrix.html) to extract a matrix
+and check `vcov_scale` before using it.
+[`sm_smooth_variance()`](https://joonho112.github.io/sitemix/reference/sm_smooth_variance.md)
+fits a model across sites to estimate standard errors. This feature is
+experimental.
 
-- [`sm_vcov()`](https://joonho112.github.io/sitemix/reference/sm_vcov.md)
-  for covariance matrices and their scale information.
+Repository: <https://github.com/joonho112/sitemix>
 
-- [`sm_frechet_envelope()`](https://joonho112.github.io/sitemix/reference/sm_frechet_envelope.md)
-  for D1 pairwise intervals and projected stress scenarios, whose
-  interpretation depends on the sampling regime.
-
-- [`sm_smooth_variance()`](https://joonho112.github.io/sitemix/reference/sm_smooth_variance.md)
-  for experimental variance smoothing that appends alternative standard
-  errors by default.
-
-Repository: <https://github.com/joonho112/sitemix>; Issues:
-<https://github.com/joonho112/sitemix/issues>.
+Issues: <https://github.com/joonho112/sitemix/issues>.
 
 ## Author
 

@@ -1,10 +1,9 @@
-# Simulated pre-kindergarten site panel
+# Simulated pre-kindergarten enrollment at 50 sites
 
-Simulated enrollment records for 50 pre-kindergarten sites from 2021
-through 2025. Each row represents one simulated student and contains
-four overlapping binary indicators of program eligibility or
-participation. The panel is used in the package examples and regression
-tests; it represents no real students or sites.
+Each row represents one simulated student at a pre-kindergarten site in
+one school year. The same 50 sites appear each year from 2021 through
+2025. Student identifiers are unique to each row, so the records cannot
+be used to follow individual students over time.
 
 ## Usage
 
@@ -14,15 +13,17 @@ prek_sim
 
 ## Format
 
-A tibble with 7,845 rows and 7 columns:
+A tibble with 7,845 rows and 7 columns. The four indicators are integers
+coded 1 for yes and 0 for no. A student can belong to more than one
+group.
 
 - student_id:
 
-  Generated `STxxxxx` identifier; one per row.
+  Student identifier, `"ST00001"` through `"ST07845"`.
 
 - site_id:
 
-  Generated site identifier, `"S001"` through `"S050"`.
+  Site identifier, `"S001"` through `"S050"`.
 
 - year:
 
@@ -30,49 +31,63 @@ A tibble with 7,845 rows and 7 columns:
 
 - frpm:
 
-  Integer 0/1. Free and reduced-price meals eligibility.
+  Was the student eligible for free or reduced-price meals?
 
 - snap:
 
-  Integer 0/1. SNAP enrollment.
+  Was the student enrolled in SNAP?
 
 - wic:
 
-  Integer 0/1. WIC enrollment.
+  Was the student enrolled in WIC?
 
 - tanf:
 
-  Integer 0/1. TANF enrollment.
+  Was the student enrolled in TANF?
 
 ## Source
 
-Simulated by `inst/scripts/build-prek-sim.R`. See
-`inst/extdata/prek_sim_design.txt` for the generative model and the
-realized panel summary.
+`inst/scripts/build-prek-sim.R` generates the records without external
+data.
+
+`inst/extdata/prek_sim_design.txt` describes the model and summarizes
+the simulated panel.
 
 ## Details
 
-`inst/scripts/build-prek-sim.R` generates every row from design
-constants without reading external records. The chosen parameters
-produce different site sizes, correlated indicators, and many zero-count
-TANF cells. They illustrate estimation with sparse and overlapping
-indicators and are not estimates of any program's caseload.
+In 2024, one of the nine students at site S001 was eligible for free or
+reduced-price meals. The data do not tell us whether that student
+received meals.
 
-Sites have three size strata, with enrollment varying by year around
-each site's typical size. Correlated site effects on the logit scale and
-a Gaussian copula generate associations among the indicators. The
-`build_info` attribute records the design targets, calibrated
-parameters, and a summary of the resulting panel.
+Enrollment ranges from 6 to 134 students per site and year. In 157 of
+the 250 site-years, no student was enrolled in TANF. These examples
+illustrate how site size and rare events affect estimation. All students
+and sites are simulated. The proportions do not describe actual
+caseloads.
 
-The package also includes two files generated from the same panel:
+The simulation assigns sites to three size groups and varies annual
+enrollment around each site's typical size. Correlated site effects on
+the logit scale and a Gaussian copula within each site and year generate
+associations among the indicators. The `build_info` attribute records
+the design targets, calibrated parameters, and a summary of the panel.
 
-- `inst/extdata/prek_sim.csv`, a CSV copy of the student rows.
+Two files in `inst/extdata` contain the same data at different levels.
 
-- `inst/extdata/prek_sim_counts.rds`, a table of site-year denominators,
-  marginal counts, and pairwise co-occurrence counts.
+- `prek_sim.csv` contains the individual student records.
+
+- `prek_sim_counts.rds` has one row per site and year. Its 13 columns
+  give the site, year, enrollment, four group counts, and the number of
+  students in both groups for each of the six pairs.
 
 Locate either file with
 [`system.file()`](https://rdrr.io/r/base/system.file.html).
+
+The article by Lee and Hooper (2026),
+[doi:10.1016/j.softx.2026.103131](https://doi.org/10.1016/j.softx.2026.103131)
+, uses the simulated panel with package version 0.3.1. For the article's
+code and inputs, see the
+[archive](https://github.com/joonho112/sitemix/tree/0c8c22ce92850de9bc889b4f3e5295e4ed163dd7/paper).
+Use `citation("sitemix")` to identify the installed software.
 
 ## See also
 
@@ -88,48 +103,40 @@ Locate either file with
 ## Examples
 
 ``` r
-data(prek_sim)
-attr(prek_sim, "build_info")$row_count
-#> [1] 7845
+library(sitemix)
 
-counts_path <- system.file(
-  "extdata",
-  "prek_sim_counts.rds",
-  package = "sitemix"
+# One row for each student. All students and sites are simulated.
+head(prek_sim)
+#> # A tibble: 6 × 7
+#>   student_id site_id  year  frpm  snap   wic  tanf
+#>   <chr>      <chr>   <int> <int> <int> <int> <int>
+#> 1 ST00001    S001     2021     0     0     0     0
+#> 2 ST00002    S001     2021     0     0     0     0
+#> 3 ST00003    S001     2021     1     0     0     0
+#> 4 ST00004    S001     2021     0     0     1     0
+#> 5 ST00005    S001     2021     0     1     1     0
+#> 6 ST00006    S001     2021     0     0     0     0
+
+# How many students does each site have in each year?
+head(table(prek_sim$site_id, prek_sim$year))
+#>       
+#>        2021 2022 2023 2024 2025
+#>   S001    8   12    6    9    7
+#>   S002    7    7    9   10    7
+#>   S003    9   10    9    8    7
+#>   S004    8    9    8   14    9
+#>   S005   11   12   12    8   12
+#>   S006   11   10    8   11   12
+
+# The same data as counts. Nine students at S001 in 2024, one eligible for meals.
+counts <- readRDS(
+  system.file("extdata", "prek_sim_counts.rds", package = "sitemix")
 )
-counts <- readRDS(counts_path)
-head(counts)
-#> # A tibble: 6 × 13
+subset(counts, site_id == "S001" & year == 2024)
+#> # A tibble: 1 × 13
 #>   site_id  year  n_jt c_jt_frpm c_jt_snap c_jt_wic c_jt_tanf c_jt_frpm_snap
 #>   <chr>   <int> <int>     <int>     <int>    <int>     <int>          <int>
-#> 1 S001     2021     8         1         1        2         0              0
-#> 2 S001     2022    12         0         2        1         0              0
-#> 3 S001     2023     6         0         0        1         0              0
-#> 4 S001     2024     9         1         2        1         0              0
-#> 5 S001     2025     7         3         0        0         0              0
-#> 6 S002     2021     7         5         4        2         0              3
+#> 1 S001     2024     9         1         2        1         0              0
 #> # ℹ 5 more variables: c_jt_frpm_wic <int>, c_jt_frpm_tanf <int>,
 #> #   c_jt_snap_wic <int>, c_jt_snap_tanf <int>, c_jt_wic_tanf <int>
-
-one_year <- subset(prek_sim, year == 2024)
-out <- sm_estimate(
-  one_year,
-  family = "multivariate",
-  indicators = c("frpm", "snap", "wic", "tanf")
-)
-head(out)
-#> sitemix_estimates: 6 rows x 18 columns | family=multivariate | role=summary_uncertainty
-#> groups=2 sites=2 years=1 indicators=4 V=FALSE K=FALSE
-#> # A tibble: 6 × 18
-#>   site_id  year indicator theta_raw theta_hat se_raw    se     n n_eff
-#>   <chr>   <int> <chr>         <dbl>     <dbl>  <dbl> <dbl> <int> <dbl>
-#> 1 S001     2024 frpm          0.111     0.340 0.105  0.167     9     9
-#> 2 S001     2024 snap          0.222     0.491 0.139  0.167     9     9
-#> 3 S001     2024 wic           0.111     0.340 0.105  0.167     9     9
-#> 4 S001     2024 tanf          0         0     0.0763 0.167     9     9
-#> 5 S002     2024 frpm          0.8       1.11  0.126  0.158    10    10
-#> 6 S002     2024 snap          0.7       0.991 0.145  0.158    10    10
-#> # ℹ 9 more variables: estimate_scale <chr>, transform <chr>, var_method <chr>,
-#> #   flag_small_n <lgl>, flag_zero_cell <lgl>, input_mode <chr>,
-#> #   flag_suppressed <lgl>, framing <chr>, flag_below_accountability <lgl>
 ```

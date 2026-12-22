@@ -2,67 +2,93 @@
 
 ## Package overview
 
+Choose a function for your data and learn which standard error to report
+with each estimate.
+
 - [`sitemix`](https://joonho112.github.io/sitemix/reference/sitemix-package.md)
   [`sitemix-package`](https://joonho112.github.io/sitemix/reference/sitemix-package.md)
-  : sitemix: Site- and group-level proportions, proportions, and
-  sampling uncertainty
+  : sitemix: Site- and group-level proportions and sampling uncertainty
 
 ## Estimate proportions
 
-Estimate site-year proportions from student records, counts, or
-published aggregates. The count and aggregate wrappers select the
-corresponding input path.
+Start with individual records, counts, or a published table. For
+overlapping indicators, check whether the counts include the number of
+people who meet both conditions in each pair.
 
 - [`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
   : Estimate site-year proportions and standard errors
 - [`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md)
-  : Estimate site-year proportions from sufficient counts
+  : Estimate proportions and standard errors from site counts
 - [`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md)
   : Estimate site-year proportions from published aggregate rows
 
+## Plot estimates and standard errors
+
+Compare sites, see how the standard error depends on the number of
+students, and follow a few sites over time. The other three functions
+draw a covariance matrix, smoothed standard errors, and the range of
+covariances that two published counts allow.
+
+- [`sm_plot_estimates()`](https://joonho112.github.io/sitemix/reference/sm_plot_estimates.md)
+  : Plot estimates beside their standard errors
+- [`sm_plot_se()`](https://joonho112.github.io/sitemix/reference/sm_plot_se.md)
+  : Plot standard errors against the number of students
+- [`sm_plot_trends()`](https://joonho112.github.io/sitemix/reference/sm_plot_trends.md)
+  : Plot estimates and standard errors by year
+- [`sm_plot_covariance()`](https://joonho112.github.io/sitemix/reference/sm_plot_covariance.md)
+  : Plot the covariance matrix for one site and year
+- [`sm_plot_smoothing()`](https://joonho112.github.io/sitemix/reference/sm_plot_smoothing.md)
+  : Plot smoothed against original standard errors
+- [`sm_plot_frechet()`](https://joonho112.github.io/sitemix/reference/sm_plot_frechet.md)
+  : Plot the range of covariances that published counts allow
+
 ## Check estimates and suppression
 
-Examine returned estimates and covariance, or summarize suppression and
-denominator thresholds in a publisher’s input table.
+Check estimates, standard errors, and covariance matrices. For a
+published table, count suppressed values and small denominators before
+estimating proportions.
 
 - [`sm_diagnose()`](https://joonho112.github.io/sitemix/reference/sm_diagnose.md)
-  : Diagnose uncertainty in a sitemix_estimates tibble
+  : Check site estimates, standard errors, and covariance matrices
 - [`sm_suppression_report()`](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md)
-  : Summarize suppression and reporting thresholds in aggregate data
+  : Count suppressed values and small denominators in a published table
 
 ## Covariance and dependence
 
-Inspect covariance matrices and explore dependence when only marginal
-counts are available. Fréchet results separate pairwise intervals from
-projected dependence scenarios.
+Read a covariance matrix for one site and year. With only marginal
+counts, distinguish pairwise Fréchet bounds from the dependence
+scenarios used in a sensitivity analysis.
 
 - [`sm_vcov()`](https://joonho112.github.io/sitemix/reference/sm_vcov.md)
-  : Construct or inspect a within-site covariance object
+  : Read or construct a covariance matrix for one site and year
 - [`sm_frechet_envelope()`](https://joonho112.github.io/sitemix/reference/sm_frechet_envelope.md)
   : Explore dependence between published marginal proportions
 
 ## Experimental variance smoothing
 
-Fit a log-variance model to eligible rows. The function adds alternative
-standard errors by default; improved performance is not guaranteed.
+Fit a model for the log variance. By default, the smoothed standard
+errors appear alongside the originals. Smoothing need not improve their
+accuracy.
 
 - [`sm_smooth_variance()`](https://joonho112.github.io/sitemix/reference/sm_smooth_variance.md)
-  : Smooth standard errors with an experimental variance model
+  : Compare reported standard errors with a fitted variance model
 
 ## Reshape subgroup data
 
-Prepare subgroup tables for estimation. Treat subgroups as separate
-sites or as indicators within a site, according to the analysis.
+Give each subgroup its own site identifier to estimate subgroup rates or
+shares of a site total. To keep the original sites, arrange subgroup
+rates as separate indicators.
 
 - [`sm_pivot_subgroups_to_sites()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_sites.md)
-  : Prepare published counts for subgroup proportions or compositions
+  : Arrange published counts for subgroup rates or shares of a site
+  total
 - [`sm_pivot_subgroups_to_indicators()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_indicators.md)
-  : Prepare subgroup proportions as indicators within each site
+  : Arrange subgroup counts as separate indicators at the same site
 
 ## Simulated example data
 
-A simulated pre-kindergarten panel for learning and checking the
-methods.
+The records cover the same 50 pre-kindergarten sites from 2021 through
+2025. Each student appears once.
 
 - [`prek_sim`](https://joonho112.github.io/sitemix/reference/prek_sim.md)
-  : Simulated pre-kindergarten site panel
+  : Simulated pre-kindergarten enrollment at 50 sites

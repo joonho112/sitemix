@@ -1,5 +1,187 @@
 # Changelog
 
+## sitemix 1.0.0
+
+This version follows 0.3.1, the version used in the *SoftwareX* article.
+The archived analysis still uses 0.3.1.
+
+### Plots of estimates and standard errors
+
+- Six new functions draw the results with ggplot2:
+
+  - [`sm_plot_estimates()`](https://joonho112.github.io/sitemix/reference/sm_plot_estimates.md)
+    puts each proportion beside its standard error.
+  - [`sm_plot_trends()`](https://joonho112.github.io/sitemix/reference/sm_plot_trends.md)
+    follows a few sites over several years.
+  - [`sm_plot_se()`](https://joonho112.github.io/sitemix/reference/sm_plot_se.md)
+    plots the standard error against the number of students and marks
+    estimates from small samples.
+  - [`sm_plot_covariance()`](https://joonho112.github.io/sitemix/reference/sm_plot_covariance.md)
+    prints the covariance matrix for one site and year.
+  - [`sm_plot_smoothing()`](https://joonho112.github.io/sitemix/reference/sm_plot_smoothing.md)
+    compares the original and smoothed standard errors from
+    [`sm_smooth_variance()`](https://joonho112.github.io/sitemix/reference/sm_smooth_variance.md).
+  - [`sm_plot_frechet()`](https://joonho112.github.io/sitemix/reference/sm_plot_frechet.md)
+    shows the range of covariances that two published counts allow, from
+    the result of
+    [`sm_frechet_envelope()`](https://joonho112.github.io/sitemix/reference/sm_frechet_envelope.md).
+
+  Each returns a `ggplot` object, so you can change its labels or theme,
+  add layers and save it with
+  [`ggplot2::ggsave()`](https://ggplot2.tidyverse.org/reference/ggsave.html).
+  A note under the figure says if some standard errors were smoothed or
+  withheld, or if a covariance was set to zero by assumption.
+
+- The plots need ggplot2, which is not installed with sitemix. Install
+  it with `install.packages("ggplot2")`. The estimation and diagnostic
+  functions work without it.
+
+- The vignettes now use these plots, and their code uses dplyr verbs.
+  The checks that the articles used to show with
+  [`stopifnot()`](https://rdrr.io/r/base/stopifnot.html) run in the
+  development tests instead.
+
+### Analyses to revisit
+
+Some calls in 0.3.1 could return an incorrect estimate without an error.
+If your analysis used any of the inputs below, check the counts and
+recompute affected estimates from the original records or counts.
+
+| Input or operation | What could happen in 0.3.1 | What changes in 1.0.0 |
+|:---|:---|:---|
+| Overlapping indicators such as `a`, `b` and `a_b` | A single indicator and a pair could share a count name. The proportion or covariance could be wrong even when checks passed. | Student records now keep these counts separate. Count tables with ambiguous names or inconsistent reverse pairs are rejected. |
+| Reassigned aggregate columns | Renaming one column could overwrite a value needed for another. | All column names refer to the original table, so you can swap two names in one call. |
+| Subgroup rows and composite IDs | A subgroup could disappear, or two site and subgroup combinations could share an ID across years. | Check for suppressed counts before reshaping. Both subgroup pivots check for duplicate keys. Supply all years together to detect ambiguous IDs. |
+| Selecting D1 indicators or removing design columns | A valid pair could be rejected or an ineligible pair accepted. | The Fréchet calculation checks the original sampling design and correction requests before using the selected indicators. |
+| Large joint counts | Integer arithmetic could overflow even when each count was valid. | Intermediate sums use a wider numeric range. Counts outside R’s integer range are rejected before conversion. |
+| Options with a name or [`I()`](https://rdrr.io/r/base/AsIs.html) | `vst = c(choice = "logit")` or `vst = I("logit")` could return estimates on another scale. The `scale` and `scope` of [`sm_smooth_variance()`](https://joonho112.github.io/sitemix/reference/sm_smooth_variance.md) and the `psd_method` of [`sm_frechet_envelope()`](https://joonho112.github.io/sitemix/reference/sm_frechet_envelope.md) could also be misread. | These forms now mean the same as `"logit"`. |
+| Suppression and reporting | A blank flag could mark an observed count as suppressed. A bound on a missing denominator could be counted as an observed group size. | Specify the publisher’s text markers. Summaries exclude hidden bounds and use observed denominators. |
+
+### Migration
+
+- Check which proportion you estimated from a wide table. For a single
+  binomial proportion, `indicator = "snap"` now selects `c_jt_snap` and
+  gives an error if that column is absent. Earlier calls could silently
+  return another indicator. Use only one of `indicator` and `indicators`
+  to select a wide column. Filter long-format rows first. In a long
+  table, `indicator` labels every remaining row. Remove unused
+  `indicator` or `indicators` arguments from calls with student records
+  or sufficient counts.
+
+- In
+  [`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md)
+  and
+  [`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md),
+  omit both input switches, `from_counts` and `from_aggregates`, even
+  when you would set them to `FALSE`. Spell additional argument names in
+  full. Empty inputs, invalid thresholds and fractional counts now raise
+  errors with specific classes.
+
+- Use one layout for published counts. A long numerator named `c_jt`
+  cannot appear alongside wide columns such as `c_jt_snap`, even if you
+  assigned the name `c_jt` in the call. Recheck earlier analyses that
+  mixed the two layouts. In wide tables, supply a label after `c_jt_` or
+  `n_jt_`. Map the source columns explicitly when the file supplies
+  labels separately.
+
+- Check the publisher’s suppression flags. In
+  [`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md),
+  [`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md),
+  [`sm_suppression_report()`](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md)
+  and both subgroup pivots, `suppression_flag_value` now defaults to
+  `NULL`. To read a character or factor flag, give the exact marker, for
+  example `sm_suppression_report(d, suppression_flag_value = "*")`. Use
+  `""` only if a blank means suppressed.
+
+- When you import a CSV, preserve blanks in flags and leading zeros in
+  IDs. If a quoted `""` or `"NA"` stops
+  [`read.csv()`](https://rdrr.io/r/utils/read.table.html) from reading a
+  count as an integer, read the column as text. Check the missing values
+  before you convert it. The article on [published
+  counts](https://joonho112.github.io/sitemix/articles/a5-published-aggregates.html)
+  has an example.
+
+- For a logical flag, `TRUE` must mean suppressed. Omit the marker or
+  set it to `TRUE`. If `TRUE` means observed, negate the column first. A
+  conflicting marker now raises an error when the flag is read. Recheck
+  earlier calls with conflicting markers. The subgroup pivots return
+  logical flags for subgroup rates, so omit the original text marker
+  when estimating from the reshaped table.
+
+- Remove names from a vector of indicators. If
+  `ids = c(a = "x", b = "y")`, use `indicators = unname(ids)`. Keep the
+  names on matrix axes.
+
+- A custom `suppression_when` function receives logical flags if it
+  requests them. It must mark missing numerators with positive
+  denominators. Earlier reports could count these rows as observed when
+  the function returned `FALSE`.
+
+- Recheck reports grouped by factors with an explicit missing level. The
+  report distinguishes that level, missing factor codes and the literal
+  text `"<NA>"`.
+
+- To find site-years lost because no records were complete, inspect the
+  `student_counts` attribute of the result of
+  [`sm_diagnose()`](https://joonho112.github.io/sitemix/reference/sm_diagnose.md).
+  After subsetting, this table can still include the original site IDs.
+  Check `in_current` to see which groups remain.
+
+- Site IDs become character strings and sort by UTF-8 byte order. Years
+  sort numerically. Factors used for categories or indicators retain the
+  order of the levels present in the data. Align matrices by name. Empty
+  site IDs and empty category labels are invalid.
+
+- Estimate again from the source data before using a saved 0.3.1
+  analysis for smoothing or dependence calculations.
+  [`sm_diagnose()`](https://joonho112.github.io/sitemix/reference/sm_diagnose.md)
+  can report the older design as `"unverified"`. Keep the complete
+  covariance matrices, all design columns and the record of which
+  standard errors were smoothed and how.
+  [`sm_diagnose()`](https://joonho112.github.io/sitemix/reference/sm_diagnose.md)
+  compares the estimates and the smoothing settings with that record. If
+  it finds a disagreement, it stops or returns
+  `smoothing_provenance_valid = FALSE`.
+
+- To select two indicators from published marginal counts (D1), pass the
+  complete estimates to
+  `sm_frechet_envelope(x, indicator = c("a", "b"), population_regime = "d1a")`.
+  Use formal D1a intervals only when all indicators cover the same
+  sampled units within each site and year. They must have a common
+  positive denominator, with `n_eff = n`. The calculation assumes
+  independent, identically distributed draws. Set
+  `sampling_relation = "same_units"` when estimating the proportions. A
+  finite-population correction, `binomial_bc` or an Anscombe adjustment
+  rules out this calculation. The zero covariances in the D1 matrix
+  remain a working assumption.
+
+- Keep raw and transformed uncertainty on their declared scales.
+  Variance smoothing remains experimental. Keep the alternative SE with
+  the method used to calculate it.
+
+- Save the complete result with
+  [`saveRDS()`](https://rdrr.io/r/base/readRDS.html). To analyze several
+  files together, combine the inputs before estimating.
+
+- Use `as.data.frame(x)` before renaming or combining columns for a
+  report. A filtered result can still carry the IDs of all the original
+  sites. [`as.data.frame()`](https://rdrr.io/r/base/as.data.frame.html)
+  removes them. `x[, "n", drop = TRUE]` returns a vector. `x["n"]`
+  returns a table. You can also print subsets of diagnostic tables.
+
+### Documentation and verification
+
+- `citation("sitemix")` gives separate entries for the installed
+  software and the methods article by Lee and Hooper (2026),
+  *SoftwareX*, 36, 103131,
+  [doi:10.1016/j.softx.2026.103131](https://doi.org/10.1016/j.softx.2026.103131).
+  The repository retains the article’s 0.3.1 code and simulated data.
+- Regression tests check the article’s simulated examples. Documentation
+  checks rebuild help with roxygen2 and run both the displayed examples
+  and the R scripts supplied with the vignettes in fresh R sessions.
+  Development checks remain outside the installed package. Tests restore
+  the random number generator settings across R versions.
+
 ## sitemix 0.3.1 (2026-10-03)
 
 ### Correctness fixes
@@ -23,7 +205,7 @@
   marker use.
 - Add public-API regression tests for zero/one margins, D1 invalid
   combinations, and observed versus hidden suppression denominators.
-- Include the SoftwareX reproducibility materials in the release
+- Include the paper reproducibility materials in the release
   preparation. Version 0.3.1 does not add continuous outcomes or joint
   categorical modeling.
 
@@ -74,8 +256,7 @@
 ## sitemix 0.2.0 (development)
 
 This development version is the package-neutral v0.2.0 release
-candidate. External release remains pending the final quality and
-maintainer approval gates.
+candidate.
 
 ### Highlights
 
@@ -240,9 +421,9 @@ data-contract hardening in v0.2.0; applied readers can skim them.*
   SRSWOR. Scalar or input-row-aligned, group-constant population sizes
   are accepted; `N = n` is a valid zero-uncertainty census. FPC now
   propagates through raw, arcsine, logit, and Anscombe scalar SEs, while
-  `binomial_bc` uses the approved design-corrected formula. Outputs with
-  FPC include population size, sampling fraction, multiplier, design,
-  and variance-rule provenance without overloading `n_eff`.
+  `binomial_bc` uses the design-corrected formula. Outputs with FPC
+  include population size, sampling fraction, multiplier, design, and
+  variance-rule provenance without overloading `n_eff`.
 - Propagated SRSWOR through Scenario B/C whole covariance matrices and
   D1 working-independence diagonals. Scenario B uses `q * Q / n^2` for
   plug-in variance and `(N-n) * Q / (N*n*(n-1))` for `binomial_bc`;
@@ -287,8 +468,7 @@ data-contract hardening in v0.2.0; applied readers can skim them.*
 
 ## sitemix 0.1.0 (2026-05-25; alpha / internal release) — superseded by 0.2.0
 
-First alpha / internal release of `sitemix`. This release brings the
-package to feature parity with the v0.1.0 blueprint: a complete
+First alpha / internal release of `sitemix`. This release provides a
 first-stage estimator for proportions and rates across five scenarios (A
 binomial, B multivariate, C multinomial, D0 / D1 aggregate), a
 `sitemix_estimates` output schema with stable columns and audit trails,
@@ -424,7 +604,7 @@ The 12 exported objects, grouped by what the analyst is doing:
 
 ### Package Metadata
 
-- Maintainer email confirmed as `jlee296@ua.edu`.
+- Maintainer email: `jlee296@ua.edu`.
 - Maintainer ORCID `0009-0006-4019-8703` recorded in `Authors@R`.
 - GitHub repository and issue tracker recorded in `DESCRIPTION`:
   `https://github.com/joonho112/sitemix` and
@@ -523,11 +703,10 @@ The 12 exported objects, grouped by what the analyst is doing:
 - Some v1.1 adapter conveniences, including selecting `se_smoothed`
   directly in `as_eb_input()` and automatically excluding rows below
   accountability thresholds, are deferred.
-- The Gate F deferral register is explicit in the blueprint roadmap.
-  Deferred non-blockers include user-configurable additions beyond the
-  fixed `ALL` alias vocabulary, automatic suppression-report emission,
+- Deferred features include user-configurable additions beyond the fixed
+  `ALL` alias vocabulary, automatic suppression-report emission,
   mixed-scale diagnostic refinements, `cran-comments.md`, and optional
   GAM REML reproducibility tests.
-- Coverage is currently below the 90% v1.0 target. The Gate F follow-up
-  coverage rerun measured total coverage at 83.68%; targeted coverage
-  work remains planned before v1.0.
+- Coverage is currently below the 90% v1.0 target. The latest run
+  measured total coverage at 83.68%; targeted coverage work remains
+  planned before v1.0.

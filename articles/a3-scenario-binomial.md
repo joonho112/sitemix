@@ -2,260 +2,297 @@
 
 Abstract
 
-Estimate a binary indicator at each site using simulated
-pre-kindergarten data. Compare reporting scales, inspect proportions at
-0 or 1, and apply sample-size flags without changing the estimates.
+At a site with no observed TANF enrollment, three choices give three
+different standard errors. We compare those calculations, then ask how
+the answer changes if we observe every student on the roster.
 
-This example estimates one binary indicator at each site. We use FRPM in
-2024 to compare reporting scales and TANF in 2021 to examine sites with
-no observed participants. Both come from `prek_sim`, a fully simulated
-panel of 50 pre-kindergarten sites. The results illustrate calculations
-and do not describe real children or programs.
+In 2021 none of the eight students at site S001 was enrolled in
+Temporary Assistance for Needy Families (TANF). How precisely have we
+estimated the enrollment rate? If these eight students are a sample,
+others at the site could be enrolled. If the eight are the entire group
+we want to describe, we already know the rate.
 
-For a first introduction to the returned columns, see [Getting started
-with site-level
+We will use this distinction to interpret the standard errors (SEs) that
+[`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
+returns. The examples use `prek_sim`, a panel of 50 simulated
+pre-kindergarten sites. The records describe no actual students or
+programs. For a first introduction to the returned columns, see [Getting
+started with site-level
 proportions](https://joonho112.github.io/sitemix/articles/a1-getting-started.md).
 
-## Choose the reporting scale
-
-Select the year, set `family = "binomial"`, and name the binary column
-in `indicator`. The denominator is the number of students with a
-non-missing value for that indicator at each site. `theta_raw` always
-retains the observed proportion for these complete student records.
-
-`vst` sets the scale of the pair `theta_hat` and `se`. The following
-calls use the same students and differ only in that choice:
-
 ``` r
 
-arc <- sm_estimate(subset(prek_sim, year == 2024),
-                   family = "binomial", indicator = "frpm",
-                   vst = "arcsine")
-lgt <- sm_estimate(subset(prek_sim, year == 2024),
-                   family = "binomial", indicator = "frpm",
-                   vst = "logit")
-raw <- sm_estimate(subset(prek_sim, year == 2024),
-                   family = "binomial", indicator = "frpm",
-                   vst = "none")
+library(sitemix)
+library(dplyr)
 
-scale_comparison <- data.frame(
-  site_id = raw$site_id[1],
-  n = raw$n[1],
-  estimate_scale = c("none", "arcsine", "logit"),
-  theta_raw = raw$theta_raw[1],
-  theta_hat = c(raw$theta_hat[1], arc$theta_hat[1], lgt$theta_hat[1]),
-  se = c(raw$se[1], arc$se[1], lgt$se[1])
-)
-print(scale_comparison, row.names = FALSE)
-#>  site_id n estimate_scale theta_raw  theta_hat        se
-#>     S001 9           none 0.1111111  0.1111111 0.1047566
-#>     S001 9        arcsine 0.1111111  0.3398369 0.1666667
-#>     S001 9          logit 0.1111111 -2.0794415 1.0606602
+students_2021 <- prek_sim |>
+  filter(year == 2021)
+
+students_2024 <- prek_sim |>
+  filter(year == 2024)
 ```
 
-These three rows describe the same site and observed proportion. With
-`vst = "none"`, `theta_hat` is the proportion and `se` is on the same
-scale. With `"arcsine"`, the estimate is `asin(sqrt(theta_raw))`; with
-`"logit"`, it is the log-odds. Keep `theta_hat` with the `se` on its own
-scale rather than mixing a raw estimate with a transformed SE. Use
-`theta_raw` and `se_raw` when you need the raw-scale pair.
+## What if no student has the outcome?
 
-The default arcsine square-root transform stabilizes the first-order
-binomial variance. In these calls, without finite-population or bias
-correction and with `anscombe = FALSE`, the implemented arcsine SE is
-`1 / (2 * sqrt(n))`. This is a delta-method calculation, not an exact
-finite-sample variance for the transformed random variable. Logit is a
-reporting transform for log-odds and requires an observed proportion
-strictly between 0 and 1. The FRPM rows above meet that condition; logit
-calls at a boundary are rejected. See [Binomial standard errors and
-transformations](https://joonho112.github.io/sitemix/articles/m2-scalar-se-binomial.md)
-for the formulas and the additional correction options.
-
-## Inspect proportions at 0 or 1
-
-A boundary proportion occurs when no students, or all students, have the
-indicator. TANF is rare in the simulated panel, so the 2021 slice
-provides examples with zero observed counts. Use raw-scale output to
-compare the three `boundary_method` options:
+To estimate a proportion for each site, set `family = "binomial"` and
+name the column in `indicator`. The usual formula for the SE of a
+proportion is \sqrt{\hat p(1-\hat p)/n}. We first ask for this formula
+at every site with `boundary_method = "none"`. The argument
+`vst = "none"` keeps the estimates on the proportion scale.
 
 ``` r
 
-wf <- sm_estimate(
-  subset(prek_sim, year == 2021),
-  family          = "binomial",
-  indicator       = "tanf",
-  vst             = "none",
-  boundary_method = "wilson_floor"
+plug_in <- sm_estimate(
+  students_2021,
+  family = "binomial",
+  indicator = "tanf",
+  vst = "none",
+  boundary_method = "none"
 )
 
-ac <- sm_estimate(
-  subset(prek_sim, year == 2021),
-  family          = "binomial",
-  indicator       = "tanf",
-  vst             = "none",
+sm_plot_se(plug_in, label_sites = c("S001", "S005"))
+```
+
+![Scatterplot of standard errors against the number of students for TANF
+in 2021. The sites with an estimate of 0% are open symbols and lie on a
+standard error of zero, whether they have 7 or 89 students. S001 with 8
+students is one of them. S005 with 11 students has a standard error of
+8.7 percentage
+points.](a3-scenario-binomial_files/figure-html/plug-in-1.png)
+
+No student was enrolled at 31 of the 50 sites, and all 31 have an SE of
+zero. This follows from putting \hat p = 0 into the formula. It says
+that we are as certain about S001, with eight students, as about a site
+with 89. The label “S001 (+1)” means that one more site has eight
+students and an SE of zero.
+
+By default,
+[`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
+replaces the SE at these sites (`boundary_method = "wilson_floor"`). It
+takes the Wilson score interval and divides half its width by the
+corresponding normal quantile (Wilson, 1927).
+
+``` r
+
+wilson <- sm_estimate(
+  students_2021,
+  family = "binomial",
+  indicator = "tanf",
+  vst = "none"
+)
+
+sm_plot_se(wilson, label_sites = c("S001", "S005"))
+```
+
+![The same scatterplot with the default boundary method. The open
+symbols, for sites with an estimate of 0%, now follow a curve that falls
+from 9.0 percentage points at 7 students to 1.1 at 89 students. S001 is
+at 8.3 and S005 is still at
+8.7.](a3-scenario-binomial_files/figure-html/wilson-1.png)
+
+The SE at S001 is now 8.3 percentage points, and the open symbols follow
+a curve. With fewer students, an observed rate of zero tells us less.
+The sites with at least one enrolled student have not moved.
+
+A second alternative, `"agresti_coull"`, uses an adjusted binomial SE
+based on the construction discussed by Agresti & Coull (1998). We put
+the three calculations side by side for S001, with no enrolled student,
+and S005, with one.
+
+``` r
+
+agresti <- sm_estimate(
+  students_2021,
+  family = "binomial",
+  indicator = "tanf",
+  vst = "none",
   boundary_method = "agresti_coull"
 )
 
-unadjusted <- sm_estimate(
-  subset(prek_sim, year == 2021),
-  family          = "binomial",
-  indicator       = "tanf",
-  vst             = "none",
-  boundary_method = "none"
-)
+bind_rows(
+  none = plug_in,
+  wilson_floor = wilson,
+  agresti_coull = agresti,
+  .id = "boundary_method"
+) |>
+  filter(site_id %in% c("S001", "S005")) |>
+  arrange(site_id) |>
+  select(site_id, n, theta_raw, boundary_method, se_raw)
+#> # A tibble: 6 × 5
+#>   site_id     n theta_raw boundary_method se_raw
+#>   <chr>   <int>     <dbl> <chr>            <dbl>
+#> 1 S001        8    0      none            0     
+#> 2 S001        8    0      wilson_floor    0.0828
+#> 3 S001        8    0      agresti_coull   0.107 
+#> 4 S005       11    0.0909 none            0.0867
+#> 5 S005       11    0.0909 wilson_floor    0.0867
+#> 6 S005       11    0.0909 agresti_coull   0.0867
 ```
 
-The estimates remain the observed proportions. The boundary methods
-change the uncertainty assigned to the zero-count rows:
+At S001 the estimate is zero in each row, and the SE is 0, 0.083 or
+0.107. At S005 the observed rate is 1/11, and all three calls give
+0.087. The package uses the substitutes only at zero and one. The column
+`var_method` in each result records which rows received one. Neither
+substitute guarantees the coverage of an interval in such a small
+sample.
+
+## Which estimate and standard error go together?
+
+In 2024 one of nine students at S001 was eligible for free or
+reduced-price meals (FRPM). How would we use these data in an analysis
+of log odds? We keep the same students and vary only `vst`, which sets
+the scale of `theta_hat` and `se`.
 
 ``` r
 
-side_by_side <- data.frame(
-  site_id    = wf$site_id,
-  n          = wf$n,
-  theta_raw  = wf$theta_raw,
-  wilson_se  = wf$se,
-  agresti_se = ac$se,
-  plugin_se  = unadjusted$se
-)
-print(as.data.frame(head(side_by_side, 6)), row.names = FALSE)
-#>  site_id  n  theta_raw  wilson_se agresti_se  plugin_se
-#>     S001  8 0.00000000 0.08275855 0.10712654 0.00000000
-#>     S002  7 0.00000000 0.09039208 0.11595826 0.00000000
-#>     S003  9 0.00000000 0.07631391 0.09952619 0.00000000
-#>     S004  8 0.00000000 0.08275855 0.10712654 0.00000000
-#>     S005 11 0.09090909 0.08667842 0.08667842 0.08667842
-#>     S006 11 0.00000000 0.06603003 0.08712880 0.00000000
+estimate_on <- function(scale) {
+  sm_estimate(
+    students_2024, family = "binomial", indicator = "frpm", vst = scale
+  )
+}
+raw <- estimate_on("none")
+arcsine <- estimate_on("arcsine")
+logit <- estimate_on("logit")
+
+bind_rows(none = raw, arcsine = arcsine, logit = logit, .id = "vst") |>
+  filter(site_id == "S001") |>
+  select(vst, n, theta_raw, se_raw, theta_hat, se)
+#> # A tibble: 3 × 6
+#>   vst         n theta_raw se_raw theta_hat    se
+#>   <chr>   <int>     <dbl>  <dbl>     <dbl> <dbl>
+#> 1 none        9     0.111  0.105     0.111 0.105
+#> 2 arcsine     9     0.111  0.105     0.340 0.167
+#> 3 logit       9     0.111  0.105    -2.08  1.06
 ```
 
-At 0 or 1, the default `"wilson_floor"` records
-`var_method = "wilson_boundary_surrogate"`; `"agresti_coull"` records
-`"agresti_coull_boundary_surrogate"`. These are the package’s positive
-raw-scale uncertainty surrogates based on the Wilson and Agresti–Coull
-constructions (Agresti & Coull, 1998; Wilson, 1927). Both retain
-`theta_raw = C/n`; on raw output, `theta_hat` also stays at that
-observed value. These substitutes for the plug-in variance do not make
-the data less sparse or guarantee accurate small-sample inference.
+The columns `theta_raw` and `se_raw` do not change. For a percentage,
+multiply both by 100. The columns `theta_hat` and `se` belong together
+too, and `estimate_scale` names their scale. The last row gives the log
+odds, \log(1/8)=-2.079, with an SE of 1.061. A logit requires a
+proportion strictly between zero and one. Even one site at either
+endpoint would cause the logit call to stop.
 
-With `boundary_method = "none"`, the raw plug-in SE is zero at 0 or 1. A
-zero from this calculation does not establish that the population
-proportion is known. Interior rows use the ordinary binomial calculation
-and record `var_method = "binomial"` in all three calls.
+The middle row is the default, `asin(sqrt(theta_raw))`. On this scale
+the estimate is 0.340 and its SE is 0.167. Why use the arcsine square
+root? Under independent binomial sampling its first-order SE,
+`1 / (2 * sqrt(n))`, depends only on the denominator. A plot shows what
+this means.
 
-With the default arcsine output and no additional corrections, `se`
-continues to use `1 / (2 * sqrt(n))` at boundaries, while `se_raw`
-records the selected raw-scale boundary calculation. Inspect the scale
-and method together when interpreting a standard error.
+``` r
+
+sm_plot_se(arcsine, scale = "estimate_scale")
+```
+
+![Scatterplot of standard errors on the arcsine scale against the number
+of students for FRPM in 2024. All points lie on one falling curve, from
+0.18 at 8 students to 0.05 at 103
+students.](a3-scenario-binomial_files/figure-html/arcsine-se-1.png)
+
+All 50 sites lie on one curve. The approximation can differ from the
+exact standard deviation of the transformed proportion. At zero and one
+the argument for it does not apply, but `se` keeps this value. Only
+`se_raw` then shows the choice of `boundary_method`. See [Binomial
+standard errors and
+transformations](https://joonho112.github.io/sitemix/articles/m2-scalar-se-binomial.md)
+for the calculation and for the bias and Anscombe corrections, which we
+have not used here.
 
 ## Flag small denominators
 
-`min_n` and `accountability_n` describe different sample-size flags. The
-default `min_n = 10L` marks `flag_small_n = TRUE` when `n < 10`. The
-default `accountability_n = 30L` marks
-`flag_below_accountability = TRUE` when `n < 30`. These flags retain the
-rows and do not change estimates or standard errors.
+Should we include S001 in a published table? In either year its
+denominator falls below both default thresholds. The first flag,
+`flag_small_n`, is set when `n < min_n` (default 10). The second,
+`flag_below_accountability`, is set when `n < accountability_n` (default
+30). Neither changes the estimates or their SEs. The colors in the
+figures above show both flags.
 
-Set a reporting threshold from your project’s rules. Here, 50 is an
-illustrative threshold:
+For illustration, suppose a study releases rates only for sites with at
+least 50 students. We apply that rule to the 2024 meal eligibility data.
 
 ``` r
 
 strict <- sm_estimate(
-  subset(prek_sim, year == 2024),
-  family           = "binomial",
-  indicator        = "frpm",
+  students_2024,
+  family = "binomial",
+  indicator = "frpm",
   accountability_n = 50L
 )
-table(strict$flag_below_accountability)
-#> 
-#> FALSE  TRUE 
-#>     7    43
+
+strict |>
+  count(flag_below_accountability)
+#> # A tibble: 2 × 2
+#>   flag_below_accountability     n
+#>   <lgl>                     <int>
+#> 1 FALSE                         7
+#> 2 TRUE                         43
 ```
 
-Rows below 50 observations are flagged, and all 50 sites are still
-present. The package does not decide which rows your report or model
-should use. A sample-size flag also differs from publisher suppression:
-it does not conceal or replace an observed value. Small denominators
-warrant attention to the uncertainty approximation as well as the
-project’s reporting threshold.
+Only seven sites meet this threshold. The other 43 have a flag, and
+their estimates are still in the result. Before releasing a table, apply
+the study’s reporting rules. Whether the SE approximation is adequate
+for a particular analysis is a separate question.
 
-## If the sample comes from a known finite population
+## What if we observed the whole roster?
 
-The calls above leave `fpc = NULL`. Supply `fpc` only when a fixed
-site-year population of size `N` is sampled by simple random sampling
-without replacement. The argument takes the population size, not a
-correction multiplier. Every retained group requires `N >= n`; a
-non-scalar vector must align with the input rows and be constant within
-each site-year.
+So far we have treated the students as a sample from a large population.
+If we drew a simple random sample without replacement from a roster of
+known size `N`, supply that size in `fpc`. Each roster must have at
+least as many students as the sample. If the sizes vary, give one value
+per input row, repeating the same size within each site and year.
 
-When `N = n`, the complete finite population has been observed, and the
-package returns zero sampling SE. This census result differs from the
-zero plug-in SE at a boundary without a declared sampling design.
-Finite-population correction preserves the point estimates and `n_eff`;
-its variance multiplier depends on the chosen variance rule. See
-[Binomial standard errors and
-transformations](https://joonho112.github.io/sitemix/articles/m2-scalar-se-binomial.md)
-for the plug-in and bias-corrected formulas, and [Using estimates and
-covariance matrices in further
+Suppose we observe zero cases among ten students. At one site they are a
+sample from a roster of 20. At the other they are the whole roster.
+
+``` r
+
+rosters <- tibble(
+  site_id = c("sample", "census"),
+  year = 2024L,
+  n_jt = 10L,
+  c_jt_case = 0L,
+  roster_size = c(20L, 10L)
+)
+
+finite <- sm_estimate_from_counts(
+  rosters,
+  family = "binomial",
+  indicator = "case",
+  vst = "none",
+  fpc = rosters$roster_size
+)
+
+finite |>
+  select(site_id, n, population_size, theta_raw, se_raw)
+#> # A tibble: 2 × 5
+#>   site_id     n population_size theta_raw se_raw
+#>   <chr>   <int>           <dbl>     <dbl>  <dbl>
+#> 1 census     10              10         0 0     
+#> 2 sample     10              20         0 0.0514
+```
+
+Both estimates are zero. At the sampled site, we observed half the
+roster, which reduces the Wilson variance by the factor (20-10)/(20-1).
+The SE is 0.051. At the census site we know the rate for this roster,
+and the sampling SE is zero. This is the zero that would be right for
+the eight students at S001 if we wanted to describe only them. A census
+can still be affected by measurement error.
+
+With `anscombe = TRUE` on the arcsine scale, the reported point uses
+`(C + 3/8) / (n + 3/4)` inside the transformation even at a census. A
+zero sampling SE around that shifted point does not give an interval for
+the unshifted proportion. Use `theta_raw` to report the census
+proportion. [Using estimates and covariance matrices in further
 analyses](https://joonho112.github.io/sitemix/articles/a8-downstream-workflows.md)
-for handling zero-SE rows in later analyses. A census SE describes
-sampling uncertainty under that design; it does not account for
-measurement error or other sources of uncertainty.
+discusses rows with an SE of zero.
 
-## Use counts from the same students
+## Continue with counts or several indicators
 
-The bundled count table was computed from `prek_sim`. Select the same
-year and indicator to compare the two input types:
-
-``` r
-
-counts_path <- system.file("extdata", "prek_sim_counts.rds",
-                           package = "sitemix", mustWork = TRUE)
-counts <- readRDS(counts_path)
-
-snap_rows <- sm_estimate(subset(prek_sim, year == 2024),
-                         family = "binomial", indicator = "snap")
-snap_cnts <- sm_estimate_from_counts(
-  counts[counts$year == 2024,
-         c("site_id", "year", "n_jt", "c_jt_snap")],
-  family = "binomial", indicator = "snap"
-)
-stopifnot(all.equal(snap_rows$theta_hat, snap_cnts$theta_hat, tolerance = 1e-10))
-stopifnot(all.equal(snap_rows$se, snap_cnts$se, tolerance = 1e-10))
-c(
-  max_estimate_difference = max(abs(snap_rows$theta_hat - snap_cnts$theta_hat)),
-  max_se_difference = max(abs(snap_rows$se - snap_cnts$se))
-)
-#> max_estimate_difference       max_se_difference 
-#>                       0                       0
-```
-
-Both differences are zero for this example. The comparison requires
-counts from the same retained observations, including the same
-missing-value exclusions, with matching indicator order and estimation
-options. `input_mode` still distinguishes `"student_level"` from
-`"counts_full_suff"`. The tolerance in the checks is a numerical test
-for this example, not a guarantee for arbitrary input tables.
-
-## Check these example results
-
-These checks apply to the calls above, which use no FPC. In particular,
-positive SEs in the arcsine example are not a rule that excludes valid
-census outputs.
-
-``` r
-
-stopifnot(nrow(arc) == 50L)
-stopifnot(all(arc$indicator == "frpm"))
-stopifnot(all(is.finite(arc$theta_hat)))
-stopifnot(all(arc$se > 0))
-stopifnot(all(wf$var_method[wf$theta_raw %in% c(0, 1)] ==
-                    "wilson_boundary_surrogate"))
-stopifnot(all(ac$var_method[ac$theta_raw %in% c(0, 1)] ==
-                    "agresti_coull_boundary_surrogate"))
-stopifnot(identical(strict$theta_hat, arc$theta_hat))
-stopifnot(identical(strict$se, arc$se))
-```
+If you have counts in place of student records,
+[`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md)
+gives the same estimates and SEs for the same students. [Choosing an
+input
+format](https://joonho112.github.io/sitemix/articles/a2-input-formats.md)
+compares the two.
 
 For several indicators at each site, continue to [Analyzing overlapping
 indicators and mutually exclusive

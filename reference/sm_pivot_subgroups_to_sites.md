@@ -1,19 +1,14 @@
-# Prepare published counts for subgroup proportions or compositions
+# Arrange published counts for subgroup rates or shares of a site total
 
-`sm_pivot_subgroups_to_sites()` reshapes published subgroup counts for
-estimation. By default, each site-subgroup pair receives a combined
-`site_id`, keeping its own numerator and denominator. Pass this table to
-[`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md)
-to estimate a rate within each subgroup. The documentation calls this
-**Framing X**.
+To estimate a rate within each subgroup, give each site-subgroup pair
+its own `site_id`. By default, this function keeps the year and both
+subgroup counts (Framing X). To keep the original site ID and label each
+subgroup as an indicator, use
+[`sm_pivot_subgroups_to_indicators()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_indicators.md).
 
-A composition `partition_target` instead prepares category counts with a
-common denominator for
-[`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md)
-with `family = "multinomial"` (Scenario C). These counts describe each
-subgroup's share of a site total, rather than its within-subgroup rate.
-The function reshapes counts; it does not estimate proportions or
-standard errors.
+To estimate each subgroup's share of a common total, choose one of the
+two composition options below. The function prepares counts for
+estimation. It does not calculate rates or standard errors.
 
 ## Usage
 
@@ -32,7 +27,7 @@ sm_pivot_subgroups_to_sites(
   partition_target = c("none", "denominator_composition", "case_composition"),
   partition_tolerance = 0.5,
   suppression_col = NULL,
-  suppression_flag_value = ""
+  suppression_flag_value = NULL
 )
 ```
 
@@ -40,207 +35,189 @@ sm_pivot_subgroups_to_sites(
 
 - data:
 
-  A data frame or tibble containing subgroup aggregate rows, one row per
-  `(site, year, subgroup)` triple.
+  A data frame or tibble with one row per site, year and subgroup. If a
+  file reports schools, districts and states together, split it by
+  reporting level before calling either subgroup function.
 
 - site_col:
 
-  A single column name containing source site identifiers. Defaults to
-  `"site_id"`.
+  Name of the character or factor column of site IDs. The default is
+  `"site_id"`. Keep leading zeros in the IDs.
 
 - year_col:
 
-  A single column name containing integer-like years. Defaults to
-  `"year"`.
+  Name of the column of whole-number years. The default is `"year"`.
+  Each row needs a site ID and a year.
 
 - subgroup_col:
 
-  A single column name containing subgroup labels. Required.
+  Name of the required character or factor column of subgroup labels.
+  Labels cannot be empty or missing.
 
 - numerator_col:
 
-  A single column name containing aggregate numerator counts. Required.
+  Name of the required column of case counts. Use whole numbers or `NA`
+  for missing counts.
 
 - denominator_col:
 
-  A single column name containing aggregate denominator counts.
-  Required.
+  Name of the required column of subgroup sizes. Use whole numbers or
+  `NA` for missing sizes.
 
 - indicator:
 
-  A single string giving the indicator label to place in the output
-  `indicator` column. Defaults to `"subgroup_rate"`.
+  One nonempty label for the rate in all subgroups. The default is
+  `"subgroup_rate"`.
 
 - separator:
 
-  A single non-empty string used to join the source site and subgroup
-  labels. Defaults to `"_"`.
+  One nonempty string joining site and subgroup labels for subgroup
+  rates. The default is `"_"`.
 
 - level_override:
 
-  Must be `NULL` (default). Other values raise
-  `sitemix_error_invalid_level_override`.
+  Leave at `NULL`. Any other value stops the call
+  (`sitemix_error_invalid_level_override`).
 
 - rtype_col:
 
-  Must be `NULL` (default). Other values raise
-  `sitemix_error_invalid_level_override`; split the source by reporting
-  level before using this function.
+  Leave at `NULL`. Any other value stops the call
+  (`sitemix_error_invalid_level_override`). Split the file by reporting
+  level before calling this function.
 
 - partition_target:
 
-  A single string selecting the counts to prepare: `"none"` (default; D0
-  conditional-rate rows), `"denominator_composition"`, or
-  `"case_composition"` (both return Scenario C count input).
+  Use `"none"` (default) for rates within groups,
+  `"denominator_composition"` for shares of the population or
+  `"case_composition"` for shares of the cases.
 
 - partition_tolerance:
 
-  A single finite, non-negative number. Absolute tolerance for
-  composition partition checks against the required `ALL` row. Defaults
-  to `0.5`.
+  Largest absolute difference allowed between the sum of the category
+  counts and the corresponding `ALL` count. Supply one finite,
+  nonnegative number. The default of `0.5` requires equality for
+  whole-number counts.
 
 - suppression_col:
 
-  A single column name, or `NULL` (default). Names the publisher
-  suppression flag column. With `NULL`, an existing `suppression_flag`
-  column is used if present. If neither source is available, source rows
-  receive `suppression_flag = FALSE`.
+  Name of a logical, character or factor column marking suppressed
+  counts. With `NULL` (default), the function uses `suppression_flag` if
+  present. If the column is absent or the flag is missing, the row has
+  no suppression flag.
 
 - suppression_flag_value:
 
-  Value or vector of values marking publisher suppression in the flag
-  column. Defaults to `""`.
+  The value or values that mark suppression. For a logical flag, leave
+  this at `NULL` (default) or supply a single logical `TRUE`. If `TRUE`
+  means observed, reverse the flag first. To read character or factor
+  flags, supply one or more exact markers without missing values, for
+  example `"*"` or `c("*", "")` if a blank also means suppressed.
 
 ## Value
 
-With `partition_target = "none"`, a tibble with one row per
-site-year-subgroup for
-[`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md).
-It contains:
+For subgroup rates, a tibble with one row per site, year and subgroup.
+It retains rows with missing counts or suppression flags.
 
-- `site_id`:
+- `site_id`, `year`:
 
-  Composite identifier constructed by joining the source site and
-  subgroup labels with `separator`.
-
-- `year`:
-
-  The source year, stored as an integer.
-
-- `indicator`:
-
-  Character scalar (the `indicator` argument).
-
-- `c_jt`, `n_jt`:
-
-  Numerator and denominator copied from `numerator_col` and
-  `denominator_col`.
-
-- `suppression_flag`:
-
-  Always-present logical. It is `TRUE` for rows flagged by the publisher
-  and otherwise `FALSE`. Flags come from `suppression_col`, or from an
-  existing `suppression_flag` column when that argument is `NULL`. If
-  neither source flag column is available, all rows receive `FALSE`.
-
-- `framing`:
-
-  Character scalar; the framing label (`"subgroup_as_site"`).
+  The combined ID and integer year. A recognized total uses `"ALL"` in
+  the ID.
 
 - `source_site_id`, `source_subgroup`:
 
-  The original site and publisher subgroup labels, preserved for
-  reference. A recognized total label becomes `"ALL"` only in the
-  combined `site_id`; `source_subgroup` keeps its source spelling.
+  The original site ID and the publisher's spelling of the subgroup
+  label.
 
-With a composition target, a tibble with one row per original site-year,
-containing `site_id`, `year`, a common `n_jt`, and one `c_jt_<category>`
-column per non-total subgroup. The common `n_jt` is the sum of these
-category counts; the `ALL` row supplies the comparison total and is not
-a category. The `partition_categories` and `indicator_order` attributes
-record category order. Use this order as `indicators` in
+- `indicator`, `framing`:
+
+  The supplied rate label and `"subgroup_as_site"`.
+
+- `c_jt`, `n_jt`:
+
+  The subgroup's case count and denominator.
+
+- `suppression_flag`:
+
+  Logical. Only a publisher flag sets this to `TRUE`. A missing count
+  alone leaves it `FALSE`.
+
+For a composition, a tibble with one row per original `site_id` and
+`year`. Each `c_jt_<category>` column holds a category count. Their sum
+gives the common denominator `n_jt`. The `ALL` row serves only to check
+the sum. The attributes `partition_categories` and `indicator_order`
+give the category order. Pass this order as `indicators` to
 [`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md)
-with `family = "multinomial"`.
+with `family = "multinomial"` (Scenario C).
 
 ## Details
 
-**Proportions and compositions.** Choose `partition_target` according to
-the quantity you want to estimate:
+**Which denominator?** In the simulated example, S001 reports 8 cases
+among 12 students in `frpm_yes` and 3 among 7 in `frpm_no`. With the
+default `partition_target = "none"`, the two rates of interest are 8/12
+and 3/7. Use
+[`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md)
+with `family = "binomial"` and `framing = "subgroup_as_site"` for these
+rates (D0).
 
-- `"none"` (default):
+The first group becomes `S001_frpm_yes` in 2024. If the publisher marks
+that row with `"*"`, naming the flag column and setting
+`suppression_flag_value = "*"` keeps the row and sets
+`suppression_flag = TRUE`.
 
-  Retains each subgroup's numerator and denominator for a conditional
-  rate: cases within that subgroup divided by its own denominator. The
-  combined `site_id` joins the source site and subgroup label with
-  `separator`. This is binomial aggregate input (D0).
+Suppose the two groups divide the students into mutually exclusive
+categories and the school also reports an `ALL` row with 11 cases among
+19 students. The first group's share depends on whom we count.
 
 - `"denominator_composition"`:
 
-  Uses subgroup denominator counts as category counts. The common
-  denominator is their sum, checked against the `ALL` denominator. The
-  resulting proportions describe each subgroup's share of the site's
-  denominator total.
+  Of the 19 students, 12 are in the first group. Use the subgroup
+  denominators as category counts and check their sum against the `ALL`
+  denominator. Suppressed numerators are allowed. The function checks
+  the type of the flag column but does not decode the markers for this
+  option.
 
 - `"case_composition"`:
 
-  Uses subgroup numerator counts as category counts. The common
-  denominator is their sum, checked against the `ALL` numerator. The
-  resulting proportions describe how the site's cases are distributed
-  across subgroups.
+  Of the 11 cases, 8 are in the first group. Use the subgroup numerators
+  as category counts and check their sum against the `ALL` numerator.
+  All numerators, including the total, must be observed and free of
+  suppression flags.
 
-For a composition, the subgroups must represent mutually exclusive
-categories covering the population or cases being counted. Both targets
-require at least two categories, the same complete category set in every
-site-year, and exactly one total row. A missing category row is an
-error; supply an explicit zero for a category with no observations.
-Category counts must sum to the relevant total within
-`partition_tolerance`, and that total must be positive. These count
-checks do not establish whether the source categories overlap.
+For either composition, every site-year needs exactly one total row and
+the same set of at least two categories. Include a row with zero for
+each empty category. The selected counts must be observed and
+nonnegative. Their sum and the reported total must both be positive and
+agree within `partition_tolerance`. Check that the groups cover everyone
+counted exactly once. Agreement of the totals alone cannot rule out
+overlap.
 
-Denominator composition requires observed denominators for every
-category and the total, but permits suppressed numerators. For case
-composition, every category and the total must have an observed
-numerator that is not suppressed.
+**Site and subgroup labels.** The function treats `"ALL"`,
+`"ALL STUDENT"`, `"ALL STUDENTS"`, `"TOTAL"` and `"OVERALL"` as `"ALL"`.
+It accepts differences in case, surrounding spaces and punctuation
+between words, as well as `"ALLSTUDENT"`, `"ALLSTUDENTS"` and
+`"OVER ALL"`. Two total rows for one site-year give an error.
 
-To keep subgroups as marginal indicators of the original site instead of
-assigning combined site identifiers, use
-[`sm_pivot_subgroups_to_indicators()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_indicators.md)
-(Framing Y). That alternative retains each subgroup's own numerator and
-denominator.
-
-**Total labels.** The function recognizes the publisher labels `"ALL"`,
-`"ALL STUDENT"`, `"ALL STUDENTS"`, `"TOTAL"`, and `"OVERALL"` as
-`"ALL"`. Matching ignores case, surrounding whitespace, and punctuation
-between words. Two recognized total labels in the same site-year become
-duplicate `"ALL"` rows and raise an error. With the default target, the
-combined `site_id` uses `"ALL"`, while `source_subgroup` preserves the
-publisher's spelling.
-
-**Reporting levels.** Split files that mix school, district, or state
-rows into separate tables for each reporting level before calling either
-subgroup helper. The functions do not separate these levels. Supplying
-`level_override` or `rtype_col` raises
-`sitemix_error_invalid_level_override`; both must remain `NULL`.
+Choose a separator that distinguishes the pairs across all years. For
+example, site `A_B` with subgroup `C` and site `A` with subgroup `B_C`
+would both yield `A_B_C`. The function stops in this case. Try
+`separator = "|"` and supply all years together so that the function can
+check the combined IDs.
 
 ## See also
 
-- [Framing Y
-  helper](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_indicators.md).
+- [`sm_pivot_subgroups_to_indicators()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_indicators.md)
+  for subgroup rates within the original site (Framing Y).
 
-- [Aggregate
-  estimation](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md)
-  for the default output.
+- [`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md)
+  for rates within groups and
+  [`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md)
+  for shares of a common total.
 
-- [Estimation from
-  counts](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md)
-  for composition targets.
+- [`sm_suppression_report()`](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md)
+  to check flags in the source file.
 
-- [Suppression
-  audit](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md)
-  before pivoting.
-
-- [`vignette("a5-published-aggregates")`](https://joonho112.github.io/sitemix/articles/a5-published-aggregates.md)
-  for the walkthrough.
+- [`vignette("a5-published-aggregates", package = "sitemix")`](https://joonho112.github.io/sitemix/articles/a5-published-aggregates.md)
+  for an example with published counts.
 
 Other reshape:
 [`sm_pivot_subgroups_to_indicators()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_indicators.md)
@@ -248,32 +225,46 @@ Other reshape:
 ## Examples
 
 ``` r
-# Synthetic publisher file with school-by-subgroup rows
-subgroups <- expand.grid(
-  site_id  = paste0("S", sprintf("%03d", 1:5)),
-  year     = 2024L,
-  subgroup = c("frpm_yes", "frpm_no"),
-  stringsAsFactors = FALSE
-)
-subgroups$c_jt <- c(8, 4, 7, 5, 9, 3, 10, 6, 5, 8)
-subgroups$n_jt <- c(12, 6, 11, 9, 13, 7, 15, 10, 8, 12)
+library(sitemix)
 
-pivoted <- sm_pivot_subgroups_to_sites(
-  subgroups,
-  subgroup_col    = "subgroup",
-  numerator_col   = "c_jt",
-  denominator_col = "n_jt",
-  indicator       = "frpm_take_up"
+# How many students in each of two groups took up a benefit?
+subgroups <- data.frame(
+  site_id = c("S001", "S001", "S002", "S002"),
+  year = 2024L,
+  subgroup = c("ell", "non_ell", "ell", "non_ell"),
+  c_jt = c(8, 3, 4, 10),
+  n_jt = c(12, 7, 6, 15)
 )
-head(pivoted)
-#> # A tibble: 6 × 9
+
+# Each school and group becomes a site of its own.
+as_sites <- sm_pivot_subgroups_to_sites(
+  subgroups,
+  subgroup_col = "subgroup",
+  numerator_col = "c_jt",
+  denominator_col = "n_jt",
+  indicator = "take_up"
+)
+as_sites
+#> # A tibble: 4 × 9
 #>   site_id     year indicator  c_jt  n_jt suppression_flag framing source_site_id
 #>   <chr>      <int> <chr>     <int> <int> <lgl>            <chr>   <chr>         
-#> 1 S001_frpm…  2024 frpm_tak…     3     7 FALSE            subgro… S001          
-#> 2 S001_frpm…  2024 frpm_tak…     8    12 FALSE            subgro… S001          
-#> 3 S002_frpm…  2024 frpm_tak…    10    15 FALSE            subgro… S002          
-#> 4 S002_frpm…  2024 frpm_tak…     4     6 FALSE            subgro… S002          
-#> 5 S003_frpm…  2024 frpm_tak…     6    10 FALSE            subgro… S003          
-#> 6 S003_frpm…  2024 frpm_tak…     7    11 FALSE            subgro… S003          
+#> 1 S001_ell    2024 take_up       8    12 FALSE            subgro… S001          
+#> 2 S001_non_…  2024 take_up       3     7 FALSE            subgro… S001          
+#> 3 S002_ell    2024 take_up       4     6 FALSE            subgro… S002          
+#> 4 S002_non_…  2024 take_up      10    15 FALSE            subgro… S002          
 #> # ℹ 1 more variable: source_subgroup <chr>
+
+est <- sm_estimate_from_aggregates(
+  as_sites,
+  family = "binomial",
+  framing = "subgroup_as_site"
+)
+est[c("site_id", "n", "theta_raw", "se_raw")]
+#> # A tibble: 4 × 4
+#>   site_id          n theta_raw se_raw
+#>   <chr>        <int>     <dbl>  <dbl>
+#> 1 S001_ell        12     0.667  0.136
+#> 2 S001_non_ell     7     0.429  0.187
+#> 3 S002_ell         6     0.667  0.192
+#> 4 S002_non_ell    15     0.667  0.122
 ```

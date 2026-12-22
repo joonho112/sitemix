@@ -2,8 +2,9 @@
 
 ### Applied examples
 
-Choose an input format, estimate proportions, check the results, and use
-their uncertainty in further analyses.
+Estimate the proportion of students eligible for free or reduced-price
+meals at each site. How precisely can we compare it with the proportion
+enrolled in SNAP if we lack a count of students in both groups?
 
 - [Getting started with site-level
   proportions](https://joonho112.github.io/sitemix/articles/a1-getting-started.md):
@@ -26,8 +27,9 @@ their uncertainty in further analyses.
 
 ### Methods
 
-Assumptions and formulas for standard errors, covariance, aggregate
-data, variance smoothing, and Fréchet sensitivity analysis.
+How does the sampling design affect a standard error? When can we
+estimate the covariance between two proportions? These articles explain
+the calculations and the assumptions behind them.
 
 - [Sampling uncertainty in site-level
   proportions](https://joonho112.github.io/sitemix/articles/m1-statistical-foundations.md):

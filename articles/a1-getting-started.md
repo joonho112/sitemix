@@ -2,208 +2,219 @@
 
 Abstract
 
-Estimate a proportion and its standard error at each site using
-simulated pre-kindergarten data. Learn how to read the returned
-estimates and check them with
-[`sm_diagnose()`](https://joonho112.github.io/sitemix/reference/sm_diagnose.md).
+Estimate the proportion of students eligible for free or reduced-price
+meals at each of 50 simulated pre-kindergarten sites. We plot each
+percentage beside its standard error and check how many students
+contributed to it.
 
-This example estimates the proportion of students receiving free and
-reduced-price meals (FRPM) at each site in 2024. We use
-[`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
-to calculate the proportions and standard errors, then
-[`sm_diagnose()`](https://joonho112.github.io/sitemix/reference/sm_diagnose.md)
-to check the results.
+At site S001 in our simulated pre-kindergarten data, one of nine
+students was eligible for free or reduced-price meals (FRPM) in 2024.
+What standard error should we report with that percentage, 11.1%?
 
-The bundled `prek_sim` data describe 50 simulated pre-kindergarten
-sites. They contain no real children or programs, so the results
-illustrate the calculations rather than empirical Pre-K findings (see
-[`?prek_sim`](https://joonho112.github.io/sitemix/reference/prek_sim.md)).
+The records in `prek_sim` do not describe actual children or programs.
+See
+[`?prek_sim`](https://joonho112.github.io/sitemix/reference/prek_sim.md)
+for details of the simulation.
 
-## Install and load
+## Load the packages and the example data
 
-If you have not installed sitemix yet:
-
-``` r
-
-# install.packages("pak")
-pak::pak("joonho112/sitemix")
-```
-
-Then load the package and the bundled sample data:
+We use dplyr to select rows and columns. The plots need ggplot2, so
+install that package as well.
 
 ``` r
 
 library(sitemix)
-data(prek_sim, package = "sitemix")
+library(dplyr)
+
+students <- prek_sim |>
+  filter(year == 2024)
 ```
 
-`prek_sim` carries four overlapping binary indicators (`frpm`, `snap`,
-`wic`, `tanf`) observed across years 2021–2025.
+Each row gives one student’s FRPM eligibility (`frpm`) and enrollment in
+three programs (`snap`, `wic`, `tanf`). A student can be in more than
+one of these groups. The full data cover 2021–2025.
 
 ## Estimate the FRPM proportion
 
-Select one year and one binary indicator. The default transformation is
-arcsine; the result also retains each proportion on its original scale.
+The indicator `frpm` is 1 for a student who is eligible and 0 otherwise.
+The binomial model assumes that students’ eligibility indicators are
+independent within a site and that each student there has the same
+probability of eligibility. The probability can differ across sites.
 
 ``` r
 
-frpm_2024 <- sm_estimate(
-  subset(prek_sim, year == 2024),
-  family    = "binomial",
-  indicator = "frpm"
-)
-print(
-  as.data.frame(frpm_2024[
-    1:5,
-    c("site_id", "year", "indicator", "n", "theta_raw", "theta_hat", "se")
-  ]),
-  row.names = FALSE
-)
-#>  site_id year indicator  n theta_raw theta_hat        se
-#>     S001 2024      frpm  9 0.1111111 0.3398369 0.1666667
-#>     S002 2024      frpm 10 0.8000000 1.1071487 0.1581139
-#>     S003 2024      frpm  8 0.5000000 0.7853982 0.1767767
-#>     S004 2024      frpm 14 0.4285714 0.7137244 0.1336306
-#>     S005 2024      frpm  8 0.8750000 1.2094292 0.1767767
+est <- sm_estimate(students, family = "binomial", indicator = "frpm")
+
+est |>
+  select(site_id, n, theta_raw, se_raw) |>
+  head(5)
+#> # A tibble: 5 × 4
+#>   site_id     n theta_raw se_raw
+#>   <chr>   <int>     <dbl>  <dbl>
+#> 1 S001        9     0.111  0.105
+#> 2 S002       10     0.8    0.126
+#> 3 S003        8     0.5    0.177
+#> 4 S004       14     0.429  0.132
+#> 5 S005        8     0.875  0.117
 ```
 
-Each row is one site in 2024. `n` is the site denominator (number of
-students with non-missing FRPM status); `theta_raw` is the raw
-proportion in `[0, 1]`; `theta_hat` is the same estimate on the
-arcsine-stabilized scale; `se` is its delta-method standard error on
-that scale. Use `theta_raw` to report percentages and keep `theta_hat`
-with `se` when an analysis uses the transformed estimates.
-
-## Read the result
-
-The result is a `sitemix_estimates` tibble. It includes the estimates,
-their standard errors, and information about how they were calculated:
-
-``` r
-
-names(frpm_2024)
-#>  [1] "site_id"                   "year"                     
-#>  [3] "indicator"                 "theta_raw"                
-#>  [5] "theta_hat"                 "se_raw"                   
-#>  [7] "se"                        "n"                        
-#>  [9] "n_eff"                     "estimate_scale"           
-#> [11] "transform"                 "var_method"               
-#> [13] "flag_small_n"              "flag_zero_cell"           
-#> [15] "input_mode"                "flag_suppressed"          
-#> [17] "framing"                   "flag_below_accountability"
-```
-
-Start with these columns:
-
-- `site_id`, `year`, `indicator` — the site, year, and indicator
-  identifying each row.
-- `n` — site denominator.
-- `theta_raw` — observed proportion in `[0, 1]` for these complete
-  student records.
-- `theta_hat`, `se` — point estimate and SE on the `estimate_scale`
-  (default `"arcsine"`).
-- `var_method` — how the standard error was calculated; the possible
-  method labels are listed in
-  [`sm_vcov()`](https://joonho112.github.io/sitemix/reference/sm_vcov.md).
-- `flag_small_n`, `flag_below_accountability`, `flag_zero_cell`,
-  `flag_suppressed` — flags for sample size, reporting thresholds,
-  boundary proportions, and suppressed data. Inspect the flagged rows
-  before deciding whether they belong in a particular analysis.
-- `input_mode` — `"student_level"` here; would be `"counts_full_suff"`
-  or `"aggregate"` under the wrappers.
-
-The Value section of
 [`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
-describes all returned columns and their conditions.
+finds the sites and years in columns named `site_id` and `year`. If
+yours have other names, give both, the site first, as in
+`id_cols = c("school", "cohort")`. The result calls them `site_id` and
+`year` all the same. The year must be a whole number. If your data cover
+one year and have no such column, add one.
 
-## Check estimates and uncertainty
+The result has one row for each site. In the first row, `theta_raw` is
+the observed proportion at S001, 1/9, and `n` is the number of students
+with a recorded FRPM value. To report a percentage, multiply both
+`theta_raw` and `se_raw` by 100. The estimated proportion is **11.1%
+with a standard error (SE) of 10.5 percentage points**. With only nine
+students, the SE is nearly as large as the estimate.
 
-Before passing the tibble to another analysis, run the diagnostics:
+## Compare sites with a plot
 
-``` r
-
-diag <- sm_diagnose(frpm_2024, verbose = FALSE)
-class(diag)
-#> [1] "sitemix_diagnostics_summary" "tbl_df"                     
-#> [3] "tbl"                         "data.frame"
-print(as.data.frame(diag), row.names = FALSE)
-#>    family        sitemix_role n_cells n_groups n_sites n_years n_indicators
-#>  binomial summary_uncertainty      50       50      50       1            1
-#>  n_flag_small_n n_flag_zero_cell n_flag_both n_flag_suppressed
-#>               4                0           0                 0
-#>  n_flag_below_accountability n_identified n_suppressed_missing
-#>                           33           50                    0
-#>  n_suppression_sensitivity n_zero_uncertainty_census min_n median_n max_n
-#>                          0                         0     8     23.5   103
-#>  estimate_scale v_present k_present n_psd_repair_fired
-#>         arcsine     FALSE     FALSE                 NA
-#>  scalar_uncertainty_finite scalar_se_positive scalar_se_nonpositive_unexplained
-#>                       TRUE               TRUE                             FALSE
-#>  indicator_scale_consistent v_valid estimate_vcov_scale_compatible
-#>                        TRUE      NA                             NA
-#>  suppression_sensitivity_present suppression_sensitivity_role
-#>                            FALSE                         none
-#>  sensitivity_numeric_variance_available sensitivity_acknowledged
-#>                                      NA                       NA
-#>  smoothing_present smoothing_provenance_valid smoothing_v_relation v_stale
-#>              FALSE                         NA                 <NA>   FALSE
-#>  diag_severity                    diag_notes n_var_method_arcsine_vst
-#>           note small_n; below_accountability                       50
-```
-
-A `sitemix_diagnostics_summary` reports one row summarizing the object,
-including denominator percentiles, tier counts, and checks on the
-estimates and standard errors. For scalar output, check
-`scalar_uncertainty_finite`, `scalar_se_positive`, and
-`indicator_scale_consistent`. For output with a `V` list-column, also
-inspect `v_valid` and `estimate_vcov_scale_compatible`.
-
-Use `level = "row"` to locate individual flags. If you request
-covariance matrices with `vjt = TRUE`, `level = "vcov"` returns one
-diagnostic row per site-year matrix. The full walkthrough is in
-[Checking estimates and handling suppressed
-data](https://joonho112.github.io/sitemix/articles/a6-diagnostics-and-suppression.md).
-
-## Check the example results
-
-These checks confirm the expected rows and default scale for this
-simulated example. Their positive-SE condition is specific to these
-data; an exact census under a finite-population design can have zero
-sampling SE.
+[`sm_plot_estimates()`](https://joonho112.github.io/sitemix/reference/sm_plot_estimates.md)
+puts the percentage on the left and its SE on the right. We choose three
+sites.
 
 ``` r
 
-stopifnot(nrow(frpm_2024) == 50L)  # 50 sites in 2024
-stopifnot(all(frpm_2024$indicator == "frpm"))  # single indicator
-stopifnot(all(frpm_2024$estimate_scale == "arcsine"))  # default scale
-stopifnot(all(is.finite(frpm_2024$theta_hat)))  # no NaN/Inf
-stopifnot(all(frpm_2024$se > 0))  # strictly positive SE
-stopifnot("var_method" %in% names(frpm_2024))  # calculation method recorded
-stopifnot(all(frpm_2024$var_method == "arcsine_vst"))  # this interior example
+sm_plot_estimates(est, site_id = c("S001", "S031", "S037"))
 ```
+
+![Dot plot with one row for each of three sites. S001 with 9 students
+has an estimate of 11.1% and a standard error of 10.5 percentage points.
+S031 with 12 students and S037 with 36 students both have an estimate of
+58.3%. Their standard errors are 14.2 and 8.2 percentage
+points.](a1-getting-started_files/figure-html/three-sites-1.png)
+
+At S031 and at S037 the same percentage of students was eligible, 58.3%.
+S037 has 36 students and S031 has 12, and so the SE at S037 is smaller
+by a factor of \sqrt{3}: 8.2 instead of 14.2 percentage points.
+
+Without `site_id`, the plot shows every site. Here we sort the 50 sites
+by their estimates and add a bar that extends one SE to each side.
+
+``` r
+
+sm_plot_estimates(est, sort_by = "estimate", se_bars = TRUE)
+```
+
+![Dot plot of 50 sites sorted by the percentage of eligible students,
+from 87.5% at the top to 11.1% at the bottom. Horizontal bars show one
+standard error on each side. The right panel shows standard errors from
+3.7 to 17.7 percentage points, with no clear relation to the order of
+the sites.](a1-getting-started_files/figure-html/all-sites-1.png)
+
+The estimates range from 11.1% to 87.5%. How much of this spread
+reflects differences between the sites, and how much comes from
+observing a few students at each? The highest estimate, at S005, comes
+from eight students, and the lowest, at S001, from nine. We should not
+read this figure as a ranking.
+
+## What does the standard error describe?
+
+The SE describes how much the percentage would vary across samples of
+nine students from the population that S001 serves. Suppose we were
+interested only in the nine students on this roster and knew each
+student’s eligibility. We would still report 11.1%, but the sampling SE
+for this complete roster would be zero. [Sampling uncertainty in
+site-level
+proportions](https://joonho112.github.io/sitemix/articles/m1-statistical-foundations.md)
+explains how the population of interest enters the calculation.
+
+The result also holds a second pair of columns, `theta_hat` and `se`,
+for analyses on a transformed scale. By default this is the arcsine
+square root of the proportion, and the column `estimate_scale` says so.
+On this scale the approximate SE is 1/(2\sqrt{n}). It does not depend on
+the proportion, which is convenient if the estimates go into a model for
+many sites.
+
+``` r
+
+est |>
+  filter(site_id == "S001") |>
+  select(site_id, n, theta_raw, se_raw, theta_hat, se, estimate_scale)
+#> # A tibble: 1 × 7
+#>   site_id     n theta_raw se_raw theta_hat    se estimate_scale
+#>   <chr>   <int>     <dbl>  <dbl>     <dbl> <dbl> <chr>         
+#> 1 S001        9     0.111  0.105     0.340 0.167 arcsine
+```
+
+Pair `theta_raw` with `se_raw`, as in a report, and `theta_hat` with
+`se`. The Value section of
+[`?sm_estimate`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
+describes all the columns.
+
+## Check how many students each estimate uses
+
+Did every record enter the calculation? How many of the 50 sites have
+few students?
+[`sm_diagnose()`](https://joonho112.github.io/sitemix/reference/sm_diagnose.md)
+counts both.
+
+``` r
+
+check <- sm_diagnose(est, verbose = FALSE)
+
+check |>
+  select(n_original_input, n_original_complete,
+         n_flag_small_n, n_flag_below_accountability) |>
+  glimpse()
+#> Rows: 1
+#> Columns: 4
+#> $ n_original_input            <int> 1544
+#> $ n_original_complete         <int> 1544
+#> $ n_flag_small_n              <int> 4
+#> $ n_flag_below_accountability <int> 33
+```
+
+All 1,544 students have a recorded FRPM value. Four sites have fewer
+than 10 students (`flag_small_n`) and 33 have fewer than 30
+(`flag_below_accountability`). The four sites are among the 33.
+
+``` r
+
+est |>
+  filter(flag_small_n) |>
+  select(site_id, n, theta_raw, se_raw)
+#> # A tibble: 4 × 4
+#>   site_id     n theta_raw se_raw
+#>   <chr>   <int>     <dbl>  <dbl>
+#> 1 S001        9     0.111  0.105
+#> 2 S003        8     0.5    0.177
+#> 3 S005        8     0.875  0.117
+#> 4 S007        9     0.222  0.139
+```
+
+The flags leave the estimates in place. Which of them to publish depends
+on the reporting rules for the study.
+
+Missing values can reduce a denominator. By default,
+[`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
+warns and leaves out a student whose value for the indicator is missing.
+A site with no complete records for a year has no estimate. With
+`na_action = "error"`, the call stops instead. [Checking estimates and
+handling suppressed
+data](https://joonho112.github.io/sitemix/articles/a6-diagnostics-and-suppression.md)
+shows how to find such sites and what else
+[`sm_diagnose()`](https://joonho112.github.io/sitemix/reference/sm_diagnose.md)
+reports.
 
 ## Continue with your own data
 
-You now have a `sitemix_estimates` tibble for one indicator in one year.
-The next steps depend on what your data look like:
-
-- If your data are **not student rows** (you have sufficient counts or a
-  publisher CSV), read [Choosing an input
-  format](https://joonho112.github.io/sitemix/articles/a2-input-formats.md)
-  and pick the matching wrapper.
-- For transformations and proportions at 0 or 1, read [Estimating
-  proportions for a binary
-  indicator](https://joonho112.github.io/sitemix/articles/a3-scenario-binomial.md).
-- If you have **multiple indicators** (e.g., FRPM + SNAP + WIC), read
-  [Analyzing overlapping indicators and mutually exclusive
+- For counts or a publisher’s CSV, [choose an input
+  format](https://joonho112.github.io/sitemix/articles/a2-input-formats.md).
+- For a proportion of 0 or 1, see the [binary indicator
+  example](https://joonho112.github.io/sitemix/articles/a3-scenario-binomial.md).
+  The [derivation of the standard
+  errors](https://joonho112.github.io/sitemix/articles/m2-scalar-se-binomial.md)
+  explains the transformation.
+- For several indicators, [distinguish overlapping indicators from
+  mutually exclusive
   categories](https://joonho112.github.io/sitemix/articles/a4-multivariate-multinomial.md).
-- When you are ready to use the estimates in another analysis, read
-  [Using estimates and covariance matrices in further
-  analyses](https://joonho112.github.io/sitemix/articles/a8-downstream-workflows.md).
-- For the **formal foundations** (the sampling model and the
-  delta-method SE derivation), read [Sampling uncertainty in site-level
-  proportions](https://joonho112.github.io/sitemix/articles/m1-statistical-foundations.md)
-  and [Binomial standard errors and
-  transformations](https://joonho112.github.io/sitemix/articles/m2-scalar-se-binomial.md).
-
-## Session info
+- For a subsequent analysis, [pair the estimates with their
+  uncertainty](https://joonho112.github.io/sitemix/articles/a8-downstream-workflows.md).
+- For a complete analysis with sample text for a report, read the [case
+  study](https://joonho112.github.io/sitemix/articles/a9-case-study-end-to-end.md).

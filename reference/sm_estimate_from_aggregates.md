@@ -1,22 +1,9 @@
 # Estimate site-year proportions from published aggregate rows
 
-`sm_estimate_from_aggregates()` estimates site-year proportions and
-standard errors from published numerator and denominator counts. Use
-`family = "binomial"` for one indicator (D0), or
-`family = "multivariate"` for several marginal indicators (D1). D1 can
-return a covariance matrix based on working independence; marginal
-counts alone do not identify cross-indicator dependence.
-
-This function calls
-[`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
-with `from_aggregates = TRUE`. Calling
-`sm_estimate(..., from_aggregates = TRUE)` directly produces the same
-result. Do not pass `from_aggregates` or `from_counts` through `...`;
-the latter raises `sitemix_error_input_path_conflict`. Published
-aggregates do not support `family = "multinomial"`; this raises
-`sitemix_error_ambiguous_dispatch`. Use
-[`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md)
-with complete category counts for Scenario C.
+Estimate proportions and standard errors by site and year from a table
+of published counts. For example, a school may report how many students
+were eligible for free or reduced-price meals and how many enrolled in
+SNAP without reporting how many students met both conditions.
 
 ## Usage
 
@@ -37,7 +24,7 @@ sm_estimate_from_aggregates(
   accountability_n = 30L,
   suppression = c("drop", "upper_bound"),
   suppression_col = NULL,
-  suppression_flag_value = "",
+  suppression_flag_value = NULL,
   suppression_when = NULL,
   suppressed_theta_hat = 0.5,
   suppression_sensitivity_acknowledge = FALSE,
@@ -51,51 +38,46 @@ sm_estimate_from_aggregates(
 
 - data:
 
-  A data frame or tibble containing site and year columns named by
-  `id_cols`. Student rows need the column named by `indicator`, or the
-  binary columns named by `indicators`. Counts input needs `n_jt` and
-  family-specific `c_jt_*` columns. Published aggregates may use the
-  standard aggregate column names or the column mappings below; see
-  `sm_estimate_from_aggregates()`.
+  A data frame of counts in long or wide form, as described below. Each
+  row must identify the site and year.
 
 - family:
 
-  A single string: `"binomial"`, `"multivariate"`, or `"multinomial"`.
-  Required; omitting it raises `sitemix_error_invalid_family`. Published
-  aggregate input supports only `"binomial"` and `"multivariate"`.
+  Use `"binomial"` for one proportion per site and year (D0) or
+  `"multivariate"` for two or more proportions (D1). Required. For
+  mutually exclusive and exhaustive categories, supply complete category
+  counts to
+  [`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md).
+  Here `"multinomial"` raises `sitemix_error_ambiguous_dispatch`.
 
 - indicator:
 
-  A single column name, or `NULL` (default). Required for
-  single-indicator student/count input (A) and categorical student input
-  (C). Binary columns must be logical or numeric 0/1; categorical
-  columns must be factors or character vectors. For long-form aggregate
-  input, this argument supplies or replaces the indicator label; `NULL`
-  keeps the labels already in the data.
+  A single name for D0. In a long table it labels every row, replacing
+  any existing labels. In a wide table it selects the numerator with
+  that exact suffix. The default `NULL` keeps the long labels or uses
+  the sole wide numerator. Leave this argument `NULL` for D1.
 
 - indicators:
 
-  A character vector, or `NULL` (default). Names of overlapping binary
-  indicators for B. For multinomial counts (C), gives the category order
-  of the `c_jt_*` columns. For wide-form D1 aggregates, gives the
-  marginal indicator names.
+  A character vector of distinct names to select and order at least two
+  D1 indicators. The default `NULL` uses all available indicators. For
+  wide D0, a single suffix here can replace `indicator`. Omit
+  `indicators` for long D0.
 
 - id_cols:
 
-  A character vector of length two, giving the site and year column
-  names in that order. Defaults to `c("site_id", "year")`.
+  Names of the site and year columns, in that order. Defaults to
+  `c("site_id", "year")`.
 
 - numerator_col:
 
-  A single column name, or `NULL` (default). Maps an aggregate numerator
-  to `c_jt`. With `NULL`, long-form input uses an existing `c_jt`
-  column; wide-form input uses `c_jt_*` columns.
+  Name of the column to use as `c_jt`. With `NULL` (default), use `c_jt`
+  in a long table or the `c_jt_*` columns in a wide table.
 
 - denominator_col:
 
-  A single column name, or `NULL` (default). Maps an aggregate
-  denominator to `n_jt`. With `NULL`, use the standard denominator
-  columns described in `sm_estimate_from_aggregates()`.
+  Name of the column to map to `n_jt`. Leave `NULL` (default) to use the
+  standard denominator columns.
 
 - indicator_col:
 
@@ -104,217 +86,241 @@ sm_estimate_from_aggregates(
 
 - subgroup_col:
 
-  A single column name, or `NULL` (default). Maps aggregate subgroup
-  labels to `subgroup`; `NULL` uses that name if present.
+  A single column name, or `NULL` (default). This identifies the
+  subgroup column, called `subgroup` by default. Before estimation,
+  either select one subgroup and remove this column or use one of the
+  two subgroup pivots. Naming the column does not perform the pivot.
 
 - aggregate_case:
 
-  A single string: `"auto"` (default, inferred from the indicators),
-  `"D0"`, or `"D1"`. Valid values have no effect outside aggregate
-  input; invalid values always raise an error.
+  By default, `"auto"` treats one distinct indicator as D0 and two or
+  more as D1. Specify `"D0"` or `"D1"` to require that case. The case
+  must agree with `family`.
 
 - framing:
 
-  `NA_character_` (default), `"subgroup_as_site"`, or
-  `"subgroup_as_indicator"`. Describes how aggregate subgroups are
-  represented. Reshape the data first with
-  [`sm_pivot_subgroups_to_sites()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_sites.md)
-  or
-  [`sm_pivot_subgroups_to_indicators()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_indicators.md);
-  this argument does not reshape raw subgroup rows. Invalid values raise
-  `sitemix_error_invalid_framing`.
+  How you arranged published subgroups. The default is `NA_character_`.
+  Choose `"subgroup_as_site"` for separate site and subgroup pairs or
+  `"subgroup_as_indicator"` for several groups within each site. This
+  labels the result without reshaping the table. After a pivot, specify
+  this argument to keep the label. If omitted, the result has missing
+  `framing` values even if the input contains a column of that name.
+  Other values raise `sitemix_error_invalid_framing`.
 
 - sampling_relation:
 
-  A single string describing the observational units behind D1
-  marginals: `"unknown"` (default), `"same_units"`, or
-  `"different_units"`. These produce `d1_regime` labels `"unknown"`,
-  `"D1a"`, and `"D1b"`, respectively. Equal denominators do not imply
-  the same units. Valid values have no effect outside D1; invalid values
-  raise `sitemix_error_invalid_sampling_relation`.
+  Who contributed to each D1 count? Use `"same_units"` for the same
+  people (D1a), `"different_units"` for different groups (D1b), or
+  `"unknown"` (default) when the table does not say. The `d1_regime`
+  labels are `"D1a"`, `"D1b"` and `"unknown"`, respectively. Only D1
+  uses this information. Other values raise
+  `sitemix_error_invalid_sampling_relation`.
 
 - accountability_n:
 
-  A positive whole number. Rows with `n < accountability_n` receive
-  `flag_below_accountability = TRUE`. Defaults to `30L`.
+  The `flag_below_accountability` indicator marks denominators below
+  this positive integer (default `30L`). The row stays in the result.
 
 - suppression:
 
-  A single string for handling publisher-suppressed aggregate rows:
-  `"drop"` (default) or `"upper_bound"`. `"drop"` retains a row with
-  missing estimates and standard errors. `"upper_bound"` adds separately
-  labeled Bernoulli variance-sensitivity fields after explicit
-  acknowledgement; it leaves the estimate and SE columns missing. These
-  rows cannot supply ordinary `V` or Fréchet inputs. When suppressed
-  rows are present, `"upper_bound"` requires `vst = "arcsine"` and
-  `anscombe = FALSE`. Valid values have no effect for other input types;
-  invalid values always raise an error.
+  How to handle published rows with suppressed counts. Despite its name,
+  `"drop"` (default) keeps a row with a known denominator and leaves its
+  estimates and SEs missing. First exclude hidden denominators if using
+  this option. In D1 retain complete sets of indicators for each site
+  and year.
+
+  With `"upper_bound"`, the main estimates and SEs remain missing.
+  Separate columns describe a sensitivity analysis. If any rows are
+  suppressed, this option requires `vst = "arcsine"`, `anscombe = FALSE`
+  and explicit acknowledgement below. Suppressed rows cannot supply
+  covariance matrices or inputs to
+  [`sm_frechet_envelope()`](https://joonho112.github.io/sitemix/reference/sm_frechet_envelope.md).
 
 - suppression_col:
 
-  A single column name, or `NULL` (default). Names the publisher
-  suppression flag. With `NULL`, an existing `suppression_flag` column
-  is used if present; missing numerators can also identify suppressed
-  rows.
+  Name of the publisher's flag column. By default (`NULL`) use
+  `suppression_flag` if present. A missing numerator can also identify a
+  suppressed row.
 
 - suppression_flag_value:
 
-  Values in the suppression flag column that indicate suppression.
-  Defaults to `""` (the empty string). For character flags, explicitly
-  supply the publisher's marker (for example `"*"`); a blank is
-  otherwise treated as suppressed. Logical flags use `TRUE` irrespective
-  of this argument.
+  One or more values that mark suppression. With text or factor flags,
+  specify how the publisher marked a suppressed count. Use `"*"` for an
+  asterisk. Include `""` only if a blank means suppressed. For logical
+  flags, including those returned by the subgroup pivots, leave the
+  default `NULL` or supply a single `TRUE`. If `TRUE` denotes an
+  observed count, reverse the flag first. A function of counts alone in
+  `suppression_when` can bypass flag conversion.
 
 - suppression_when:
 
-  A function, or `NULL` (default). An optional predicate returning one
-  logical value per aggregate row; it overrides the usual flag and
-  missing-numerator detection.
+  An optional function of counts `C` and `N`, returning one logical
+  value per row. By default (`NULL`), sitemix uses the flag and missing
+  numerators. A function replaces this rule. Its optional `flag`
+  argument receives the logical flag after conversion. For example,
+  `function(C, N, flag) is.na(C) | flag` marks both missing numerators
+  and flagged rows. Always mark a missing numerator when the denominator
+  is positive.
 
 - suppressed_theta_hat:
 
-  A finite numeric value strictly between 0 and 1; defaults to `0.5`.
-  Used only for `suppression = "upper_bound"`. When suppressed rows are
-  present, it must be `0.5`, which maximizes Bernoulli variance. The
-  value is stored as `sensitivity_probability`; it never replaces an
-  observed or missing point estimate.
+  Probability for the variance calculation with
+  `suppression = "upper_bound"`. Supply a finite number strictly between
+  zero and one. With suppressed rows the value must be `0.5` (default),
+  which maximizes Bernoulli variance. The function records it in
+  `sensitivity_probability` and leaves the estimate missing.
 
 - suppression_sensitivity_acknowledge:
 
-  A single logical value, defaulting to `FALSE`. Must be `TRUE` when
-  `suppression = "upper_bound"` encounters suppressed rows. The
-  additional fields describe a variance-sensitivity scenario; they are
-  not estimated values or ordinary covariance inputs.
+  Set to `TRUE` to acknowledge that the additional variances describe a
+  hypothetical case. Required for `"upper_bound"` with suppressed rows.
+  Defaults to `FALSE`.
 
 - suppressed_n_strategy:
 
-  A single string: `"observed_n"` (default) or `"worst_case_bound"`.
-  Published denominators are always retained as `n`, `n_eff`, and the
-  sensitivity denominator. The latter strategy records
-  `suppressed_n_bound` as `n` and `n_eff` only when the denominator is
-  hidden. A hidden denominator supplies no numeric sensitivity variance;
-  a recorded bound does not identify the actual sample size.
+  Use `"observed_n"` (default) for published denominators. Use
+  `"worst_case_bound"` to record an upper bound for a hidden
+  denominator. Both choices retain any published denominator as `n`,
+  `n_eff` and the sensitivity denominator on suppressed rows. When the
+  denominator is hidden, `n` and `n_eff` record the bound. No numerical
+  sensitivity variance is available. Size flags compare the bound with
+  the thresholds. A bound of 10 can leave `flag_small_n` false even if
+  fewer than 10 students contributed.
 
 - suppressed_n_bound:
 
-  A positive whole number, or `NULL` (default). Required for suppressed
-  upper-bound rows with hidden denominators and
-  `suppressed_n_strategy = "worst_case_bound"`; must be no larger than
-  `min_n`. This recorded bound never replaces a published denominator.
-  Hidden-denominator rows retain missing sensitivity variances.
+  Positive integer no larger than `min_n`, or `NULL` (default). Required
+  for a hidden denominator when recording a bound with `"upper_bound"`
+  and `"worst_case_bound"`. A bound never replaces an observed
+  denominator.
 
 - ...:
 
-  Additional arguments forwarded to
-  [`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md).
+  Additional named arguments to
+  [`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md),
+  such as `vst`, `min_n` and `vjt`. Use full names. This function sets
+  `from_aggregates = TRUE` and `from_counts = FALSE`. Omit both
+  switches, even if you would set them to `FALSE`.
+
+  `sitemix_error_invalid_from_aggregates` means the first switch was
+  supplied.
+
+  `sitemix_error_input_path_conflict` means that you supplied
+  `from_counts`.
 
 ## Value
 
-A `sitemix_estimates` tibble with one row per site-year-indicator. It
-contains proportions, standard errors, their scales and calculation
-methods, and suppression flags. With `vjt = TRUE`, it also includes a
-`V` list-column. See
+A `sitemix_estimates` tibble with one row for each site, year and
+indicator. Pair `theta_raw` with `se_raw` for the proportion and its
+standard error. Pair `theta_hat` with `se` on the scale named by
+`estimate_scale`. The `var_method` column records how the standard error
+was calculated.
+
+Where `flag_suppressed` is true, both estimates and both standard errors
+are missing. With `suppression = "upper_bound"`, separate
+`sensitivity_*` columns describe the variance under the stated
+assumptions. A hidden denominator leaves the sensitivity variance
+missing even when a bound is recorded.
+
+With `vjt = TRUE`, the `V` column contains one-by-one matrices for D0 or
+diagonal matrices for D1, stored as
+[`sm_vcov()`](https://joonho112.github.io/sitemix/reference/sm_vcov.md)
+objects. See
 [`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
-for the returned columns and attributes.
+for all columns and attributes.
 
 ## Details
 
-**Input columns.** Each row needs the site and year columns named by
-`id_cols`. Counts can be arranged in either of two forms:
+**Selecting one rate.** In a long table, each site, year and indicator
+has one row with numerator `c_jt` and denominator `n_jt`. Filter the
+rows to the rate of interest first. For instance, `indicator = "frpm"`
+assigns that label to every remaining row, even if the table has no
+`indicator` column. Replacing several labels issues a warning and can
+create duplicate rows for the same site, year and indicator.
 
-- Long form: one row per site-year-indicator, with `indicator`, `c_jt`,
-  and `n_jt`. For D0, the `indicator` argument can supply the label when
-  the column is absent.
+In a wide table, each site and year has one row. Here
+`indicator = "frpm"` selects `c_jt_frpm`. Supply either one common
+`n_jt` or a matching `n_jt_<indicator>` for each selected
+`c_jt_<indicator>`. Mixing the two denominator formats is an error. With
+several numerators, select one for D0 using either `indicator` or
+`indicators`, never both.
 
-- Wide form: one row per site-year, with numerator columns named
-  `c_jt_<indicator>`. Supply either a common `n_jt` denominator or a
-  matching `n_jt_<indicator>` column for every indicator. Do not mix
-  these denominator forms. Use `indicators` to specify the marginal
-  indicator names.
+**Percentages.** The numerator `c_jt` must be a whole number. If the
+table gives a percentage and a number of students, compute the count
+first, for instance with `round(n_jt * percent / 100)`. A percentage
+rounded to one decimal place identifies the count for at most 1,000
+students, and a whole percentage for at most 100. For more students the
+count is approximate, and the SE does not include the rounding error.
 
-Use `numerator_col`, `denominator_col`, `indicator_col`, `subgroup_col`,
-and `suppression_col` when the corresponding columns have other names.
-With `NULL` (the default), the function uses existing `c_jt`, `n_jt`,
-`indicator`, `subgroup`, and `suppression_flag` columns, respectively.
-Wide-form numerator and per-indicator denominator columns use the naming
-patterns above. Subgroup and suppression-flag columns are optional.
+**Column names.** The column arguments refer to the original table. The
+function reads them together, so you can swap two names. A column
+assigned to a new role no longer supplies its old role by default. After
+mapping, a long `c_jt` or `indicator` column cannot occur alongside wide
+numerator columns. Remove joint counts before selecting wide marginal
+counts. For example, when `c_jt_a` and `c_jt_b` are present, `c_jt_a_b`
+could be a joint count. The function rejects this combination even if
+you select only `"a"`. Use long form for an indicator named `"a_b"` in
+such a table.
 
-**One or several indicators.** Choose the family to match the available
-counts:
+**Estimating several rates.** For the wide table in the example,
+`sm_estimate_from_aggregates(wide, "multivariate", vjt = TRUE)`
+estimates both rates. Each site and year must have the same ordered set
+of indicators. Denominators can differ. Even if both denominators are
+nine, the counts might describe different students. Set
+`sampling_relation = "same_units"` only when you know the counts
+describe the same students.
 
-- **D0**:
+The two totals alone cannot tell us how often the outcomes coincide. For
+D1 the first call warns about working independence, even if you omit the
+matrix. With `vjt = TRUE`, the diagonal entries are `se^2` on the scale
+in `estimate_scale`. The zeros elsewhere express the assumption made for
+this calculation. See
+[`sm_frechet_envelope()`](https://joonho112.github.io/sitemix/reference/sm_frechet_envelope.md)
+for pairwise bounds on raw covariances under its stated assumptions and
+for separate sensitivity analyses.
 
-  Use when `family = "binomial"` and the input has one numerator and one
-  denominator per site-year.
+**Subgroups.** A `subgroup` column requires a choice even if each site
+and year occurs only once. To analyze just one subgroup, keep its rows
+and remove the subgroup column. To keep all subgroups, choose one of two
+arrangements.
 
-- **D1**:
+- [`sm_pivot_subgroups_to_sites()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_sites.md)
+  gives each site and subgroup pair its own identifier (D0, Framing X).
 
-  Use when `family = "multivariate"` and the input has multiple
-  aggregate marginals per site-year. With `vjt = TRUE`, the returned `V`
-  is diagonal: off-diagonal zeros express a working independence
-  assumption, not observed independence. For raw pairwise Fréchet
-  intervals and separately labeled projected stress scenarios, see
-  [`sm_frechet_envelope()`](https://joonho112.github.io/sitemix/reference/sm_frechet_envelope.md).
+- [`sm_pivot_subgroups_to_indicators()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_indicators.md)
+  keeps the groups as indicators within sites (D1, Framing Y).
 
-Set `aggregate_case = "auto"` (default) to resolve one unique indicator
-as D0 and two or more as D1; pass `"D0"` or `"D1"` to require that case.
-D1 requires the same ordered indicator set in every site-year group. Set
-`sampling_relation = "same_units"` only when the marginal rows are known
-to describe the same observational units, or `"different_units"` when
-they are known to differ. The default `"unknown"` makes no such claim.
-Common denominators are recorded separately and never imply
-`"same_units"`.
+Specify `framing` to retain this label in the estimates. For an
+indicator pivot called `fy`, use
+`indicators = attr(fy, "indicator_set")` to preserve its order.
 
-**Subgroups.** If each site has several subgroup rows, decide whether to
-estimate each subgroup as a separate site (Framing X) or as an indicator
-within the original site (Framing Y). Reshape the file first with
-[`sm_pivot_subgroups_to_sites()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_sites.md)
-or
-[`sm_pivot_subgroups_to_indicators()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_indicators.md),
-respectively, then pass the resulting table here. See
-[`vignette("a5-published-aggregates", package = "sitemix")`](https://joonho112.github.io/sitemix/articles/a5-published-aggregates.md).
+**Suppressed counts.** By default, either a publisher flag or a missing
+numerator with a positive denominator marks a row as suppressed. A
+missing flag by itself leaves the row unmarked. In wide form a publisher
+flag applies to every selected indicator in that row. Use long form if
+the publisher flags indicators separately. A custom `suppression_when`
+replaces the default rule. Check the counts first with
+[`sm_suppression_report()`](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md).
 
-**Suppression.** Use
-[`sm_suppression_report()`](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md)
-to count publisher-suppressed rows before estimation. Detection uses the
-suppression flag and missing numerators unless `suppression_when`
-supplies a custom rule; see the suppression arguments below.
-`suppression = "drop"` retains each suppressed row with missing
-estimates and standard errors.
-
-`suppression = "upper_bound"` requires
-`suppression_sensitivity_acknowledge = TRUE` when suppressed rows are
-present. It stores a worst-case Bernoulli variance scenario in separate
-`sensitivity_*` fields, leaving the estimate and SE columns missing.
-These rows cannot supply ordinary covariance or formal Fréchet inputs. A
-hidden denominator cannot support a numeric sensitivity variance;
-`suppressed_n_strategy` and `suppressed_n_bound` record the available
-denominator information without estimating that variance.
+With `suppression = "drop"`, the row stays in the result and requires a
+published denominator. If the publisher also hides the denominator,
+exclude the row first (the entire site and year for D1) or specify a
+justified bound for a sensitivity analysis. The bound does not establish
+the sample size. When any retained row is suppressed, leave
+`vjt = FALSE` and `fpc = NULL`. Suppressed rows cannot enter either the
+D1a or the D1b calculation in
+[`sm_frechet_envelope()`](https://joonho112.github.io/sitemix/reference/sm_frechet_envelope.md).
 
 ## See also
 
-- [`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
-  for estimation options and returned columns.
+[`sm_plot_estimates()`](https://joonho112.github.io/sitemix/reference/sm_plot_estimates.md)
+to plot the estimates, including the rows that the publisher withheld.
 
-- [`sm_estimate_from_counts()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_counts.md)
-  for estimates from sufficient counts.
+[`vignette("a5-published-aggregates")`](https://joonho112.github.io/sitemix/articles/a5-published-aggregates.md)
+for examples with published counts.
 
-- [`sm_pivot_subgroups_to_sites()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_sites.md)
-  and
-  [`sm_pivot_subgroups_to_indicators()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_indicators.md)
-  for the Framing X and Framing Y pivots.
-
-- [`sm_suppression_report()`](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md)
-  for publisher-side suppression auditing.
-
-- [`sm_frechet_envelope()`](https://joonho112.github.io/sitemix/reference/sm_frechet_envelope.md)
-  for D1 aggregate sensitivity.
-
-- [`vignette("a5-published-aggregates")`](https://joonho112.github.io/sitemix/articles/a5-published-aggregates.md)
-  for the applied walkthrough.
-
-- [`vignette("m5-aggregate-engines")`](https://joonho112.github.io/sitemix/articles/m5-aggregate-engines.md)
-  for D0 / D1 estimation methods and assumptions.
+[`vignette("m5-aggregate-engines")`](https://joonho112.github.io/sitemix/articles/m5-aggregate-engines.md)
+for the assumptions behind D0 and D1.
 
 Other estimation:
 [`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md),
@@ -323,38 +329,56 @@ Other estimation:
 ## Examples
 
 ``` r
-# Select one indicator and year from the bundled simulated counts:
-counts_path <- system.file(
-  "extdata", "prek_sim_counts.rds",
-  package = "sitemix", mustWork = TRUE
+library(sitemix)
+
+# A published table with one row for each site
+counts <- readRDS(
+  system.file("extdata", "prek_sim_counts.rds", package = "sitemix")
 )
-counts <- readRDS(counts_path)
+published <- subset(
+  counts,
+  year == 2024,
+  select = c(site_id, year, n_jt, c_jt_frpm)
+)
+head(published, 3)
+#> # A tibble: 3 × 4
+#>   site_id  year  n_jt c_jt_frpm
+#>   <chr>   <int> <int>     <int>
+#> 1 S001     2024     9         1
+#> 2 S002     2024    10         8
+#> 3 S003     2024     8         4
 
-d0_frpm <- counts[counts$year == 2024, c("site_id", "year", "n_jt", "c_jt_frpm")]
-d0_frpm$indicator <- "frpm"
-d0_frpm$c_jt <- d0_frpm$c_jt_frpm
-d0_frpm <- d0_frpm[c("site_id", "year", "indicator", "c_jt", "n_jt")]
-
-est <- sm_estimate_from_aggregates(
-  d0_frpm,
-  family    = "binomial",
+meals <- sm_estimate_from_aggregates(
+  published,
+  family = "binomial",
   indicator = "frpm"
 )
-head(est, 5)
-#> sitemix_estimates: 5 rows x 18 columns | family=binomial | role=summary_uncertainty
-#> groups=5 sites=5 years=1 indicators=1 V=FALSE K=FALSE
-#> # A tibble: 5 × 18
-#>   site_id  year indicator theta_raw theta_hat se_raw    se     n n_eff
-#>   <chr>   <int> <chr>         <dbl>     <dbl>  <dbl> <dbl> <int> <dbl>
-#> 1 S001     2024 frpm          0.111     0.340  0.105 0.167     9     9
-#> 2 S002     2024 frpm          0.8       1.11   0.126 0.158    10    10
-#> 3 S003     2024 frpm          0.5       0.785  0.177 0.177     8     8
-#> 4 S004     2024 frpm          0.429     0.714  0.132 0.134    14    14
-#> 5 S005     2024 frpm          0.875     1.21   0.117 0.177     8     8
-#> # ℹ 9 more variables: estimate_scale <chr>, transform <chr>, var_method <chr>,
-#> #   flag_small_n <lgl>, flag_zero_cell <lgl>, input_mode <chr>,
-#> #   flag_suppressed <lgl>, framing <chr>, flag_below_accountability <lgl>
-# theta_hat and se use this scale; theta_raw remains a proportion.
-unique(est$estimate_scale)
-#> [1] "arcsine"
+head(meals[c("site_id", "n", "theta_raw", "se_raw")], 3)
+#> # A tibble: 3 × 4
+#>   site_id     n theta_raw se_raw
+#>   <chr>   <int>     <dbl>  <dbl>
+#> 1 S001        9     0.111  0.105
+#> 2 S002       10     0.8    0.126
+#> 3 S003        8     0.5    0.177
+
+# A table with other column names. A "*" marks a count that was withheld.
+report <- data.frame(
+  site_id = c("S", "T", "U"), year = 2024L, indicator = "meals",
+  cases = c(1L, 2L, NA), total = 10L, flag = c("", "", "*")
+)
+rates <- sm_estimate_from_aggregates(
+  report,
+  family = "binomial",
+  numerator_col = "cases",
+  denominator_col = "total",
+  suppression_col = "flag",
+  suppression_flag_value = "*"
+)
+rates[c("site_id", "n", "flag_suppressed", "theta_raw", "se_raw")]
+#> # A tibble: 3 × 5
+#>   site_id     n flag_suppressed theta_raw  se_raw
+#>   <chr>   <int> <lgl>               <dbl>   <dbl>
+#> 1 S          10 FALSE                 0.1  0.0949
+#> 2 T          10 FALSE                 0.2  0.126 
+#> 3 U          10 TRUE                 NA   NA     
 ```

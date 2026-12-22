@@ -10,368 +10,466 @@ log-variances back to standard errors.
 
 ## 1. What the smoother estimates
 
+Suppose we estimate a proportion at each of two schools. One school has
+five students in the sample and the other has 100. On the arcsine
+square-root scale, their estimated standard errors (SEs) are about 0.224
+and 0.050. How much of this difference can we explain by sample size
+alone?
+
+In this example, all of it. The uncorrected arcsine working SE is
+1/(2\sqrt n) for a sample of size n without a finite-population
+correction. A regression of log variance on log sample size will recover
+this relationship exactly. We have learned how the SEs were calculated.
+We still need to ask how well they describe sampling uncertainty.
+
 [`sm_smooth_variance()`](https://joonho112.github.io/sitemix/reference/sm_smooth_variance.md)
-models the logarithm of the variance estimates already present in a
-`sitemix_estimates` object. It fits a relationship across eligible rows
-and converts the fitted values to alternative SEs. This generalized
-variance function (GVF) is experimental and must be requested
-explicitly. By default, it adds `se_smoothed` or `se_raw_smoothed`,
-together with `var_method_smoothed`, and preserves the original SEs.
+lets us examine this question by fitting a generalized variance function
+(GVF) across rows of an estimates table. It takes the logarithm of each
+supplied variance estimate as the response. By default it places a
+fitted SE beside the original SE and leaves both point estimates,
+`theta_raw` and `theta_hat`, unchanged. Smoothing is experimental and
+requires a separate call.
 
-A smaller denominator can itself explain a larger SE. For example, the
-uncorrected arcsine working SE without a finite-population correction is
-s\_{jt} = 1/(2\sqrt{n\_{jt}}): it is about `0.224` at n = 5 and `0.050`
-at n = 100. Fitting this denominator relationship does not establish
-that the original uncertainty needs correction.
+The distinction matters in small-area estimation. In the Fay–Herriot
+model, direct estimates of outcomes provide information about unobserved
+area means. The model treats the sampling variances of the direct
+estimates as known (Fay & Herriot, 1979, p. 271). Here we model
+estimates of those variances. The resulting SEs do not give posterior
+means for the schools.
 
-The response here is a log-variance estimate. In contrast, the
-Fay–Herriot area-level model relates direct outcome estimates to
-unobserved area means and a regression model, with specified sampling
-variances (Fay & Herriot, 1979, p. 271).
-[`sm_smooth_variance()`](https://joonho112.github.io/sitemix/reference/sm_smooth_variance.md)
-leaves `theta_hat` and `theta_raw` unchanged and does not estimate
-area-level posterior means. The Fay–Herriot paper supplies a comparison
-of model targets, rather than a derivation of this variance smoother.
-
-The worked example in Section 7 uses `prek_sim`, a fully simulated
-50-site pre-kindergarten panel. Section 8 describes a separate
-simulation that generates binomial counts. Neither uses observations of
-real children, sites, or programs.
+Section 7 uses the 50 simulated pre-kindergarten sites in `prek_sim` to
+examine the calculations. In Section 8 we generate binomial counts in a
+separate experiment. There we know the population proportions, so we can
+also assess the accuracy of the estimated variances.
 
 ## 2. Variances and predictors
 
-Let s\_{jt} denote the selected input SE and v\_{jt}=s\_{jt}^2 its
-variance estimate. Here v\_{jt} is an observed input to a regression,
-not the unknown sampling variance itself. Only rows with a positive,
-finite selected SE and denominator can enter the log-variance model; the
-additional row-selection rules are described below.
+For a given indicator at site j in year t, let n\_{jt} be the
+denominator, s\_{jt} the selected SE and v\_{jt}=s\_{jt}^2 the variance
+estimate. We know the reported SE but generally do not know the true
+sampling variance. Both s\_{jt} and n\_{jt} must be finite and strictly
+positive. Section 6 gives the remaining conditions.
 
-| Quantity | Model variable | Meaning |
+| Quantity | Name in R | Interpretation |
 |:---|:---|:---|
-| \log v\_{jt} | `log_var` | Log of the squared input `se` or `se_raw` |
-| \log n\_{jt} | `log_n` | Log of the row denominator |
-| \ell^{\mathrm{off}}\_{jt}=\log\[p^\*\_{jt}(1-p^\*\_{jt})\] | `p_offset` | Log offset for the default `scale = "se_raw"` formula |
-| \tilde s\_{jt} | `se_smoothed` or `se_raw_smoothed` | SE obtained from the fitted log-variance |
+| \log v\_{jt} | `log_var` | Logarithm of the squared input SE |
+| \log n\_{jt} | `log_n` | Logarithm of the denominator |
+| \ell^{\mathrm{off}}\_{jt}=\log\[p^\*\_{jt}(1-p^\*\_{jt})\] | `p_offset` | Contribution of the estimated rate, defined in Section 4 |
+| \tilde s\_{jt} | `se_smoothed` or `se_raw_smoothed` | SE obtained from the fitted log variance |
 
-The probability p^\*\_{jt} used in the offset is defined in Section 4.
-The `scale` argument selects the input column. In particular,
-`scale = "se"` can select raw-scale SEs when the estimates were made
-with `vst = "none"`; it does not automatically select the raw-offset
-formula.
+The choice of `scale` determines both the column we use and the default
+regression we fit. With `scale = "se"` we use `se` on the scale named by
+`estimate_scale`. With `scale = "se_raw"` we use `se_raw` on the
+proportion scale and include the rate term in the table. If we estimated
+the proportions with `vst = "none"`, the original SEs in the two columns
+agree. The two default regressions can still yield different results.
 
 ## 3. The default log-linear model
 
-With `method = "loglinear"`, `scale = "se"`, `by = NULL`, and no custom
-formula or weights, the function fits an ordinary least-squares
-regression using [`stats::lm()`](https://rdrr.io/r/stats/lm.html):
+For `method = "loglinear"` and `scale = "se"`, the default formula is
+`log_var ~ log_n`. With `by = NULL` and no weights,
+[`stats::lm()`](https://rdrr.io/r/stats/lm.html) estimates the intercept
+\beta_0 and slope \beta_1 by ordinary least squares. Write
+\varepsilon\_{jt} for the error in log variance.
 
 \log v\_{jt} \\=\\ \beta_0 + \beta_1 \log n\_{jt} + \varepsilon\_{jt}.
 \tag{M6.1}
 
-For `scale = "se_raw"`, the default formula adds an offset with its
-coefficient fixed at one:
+For the arcsine example in Section 1, \log v=-\log 4-\log n. Thus we
+expect an intercept of -\log 4 and a slope of -1.
+
+With `scale = "se_raw"`, the default formula is
+`log_var ~ log_n + offset(p_offset)`. An offset enters the regression
+with coefficient one. Here v^{\mathrm{raw}}\_{jt} is the square of
+`se_raw`.
 
 \log v^{\mathrm{raw}}\_{jt} \\=\\ \beta_0 + \beta_1 \log n\_{jt} +
 \ell^{\mathrm{off}}\_{jt} + \varepsilon\_{jt}. \tag{M6.2}
 
-The corresponding formulas are `log_var ~ log_n` and
-`log_var ~ log_n + offset(p_offset)`. Columns supplied through `by`
-enter as factor main effects; they do not cause separate fits. For
-uncorrected arcsine inputs without FPC, v=1/(4n) gives a slope of -1.
-Corrections already present in the input SE can change that
+For an interior sample proportion \hat\pi, the usual plug-in variance is
+\hat\pi(1-\hat\pi)/n. Subtracting the offset from its logarithm leaves
+-\log n. In this case M6.2 also reproduces the supplied SE exactly.
+Boundary adjustments and sampling corrections can change this
 relationship.
+
+Both default formulas treat columns named in `by` as factors and include
+their main effects. For example, `by = "year"` allows the intercept to
+vary by year while estimating a common slope.
 
 ### Returning from log-variance to SE
 
-Write \hat\eta\_{jt} for the fitted value on the log-variance scale,
-including any formula offset. With the default `bias_correct = TRUE`,
-the implementation calculates
+Suppose that, conditional on the predictors, the log variance has mean
+\eta\_{jt} and normally distributed errors with a common variance
+\sigma\_\varepsilon^2. The [log-normal mean
+formula](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Lognormal.html)
+then gives
+
+E(v\_{jt}\mid\text{predictors})=
+\exp(\eta\_{jt}+\sigma\_\varepsilon^2/2).
+
+Write \hat\eta\_{jt} for the predicted log variance, including any
+offset. With `bias_correct = TRUE` (the default), the function
+substitutes estimates for the two parameters and returns the square root
+of the fitted variance.
 
 \tilde v\_{jt}=\exp\\\left(\hat\eta\_{jt}
 +\tfrac12\hat\sigma\_\varepsilon^2\right), \qquad \tilde
 s\_{jt}=\sqrt{\tilde v\_{jt}}.
 
-The half-variance term follows from a log-normal model: if the log-scale
-error is conditionally normal with mean zero and a common variance
-\sigma\_\varepsilon^2, then E(v\_{jt}\mid\text{predictors})=
-\exp(\eta\_{jt}+\sigma\_\varepsilon^2/2). This is the log-normal mean
-identity documented in [R’s log-normal distribution
-reference](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Lognormal.html).
-Jensen’s inequality alone does not determine this particular correction.
+The estimate of \sigma\_\varepsilon^2 is `stats::sigma(fit)^2` for a
+linear model and `summary(fit)$scale` for the additive model in Section
+5. The square root of a conditional mean variance generally differs from
+the conditional mean SE. With `bias_correct = FALSE`, the function omits
+the half-variance term. Under the same assumptions, \exp(\eta\_{jt}) is
+the conditional median of the variance inputs.
 
-The package substitutes `stats::sigma(fit)^2` for a linear model or
-`summary(fit)$scale` for a GAM. Setting `bias_correct = FALSE` omits the
-half-variance term; under the same log-normal model, \exp(\eta\_{jt}) is
-the conditional median of the variance input. These calculations treat
-the fitted model parameters as fixed. They do not account for
-uncertainty in the fitted regression or make the result an unbiased
-estimate of the true sampling variance. A common half-variance
-correction also needs separate justification if the log-scale errors are
-non-normal or their variance changes across rows.
+The half-variance adjustment depends on the assumed distribution.
+Jensen’s inequality alone cannot supply it. A common adjustment needs
+separate justification if the errors depart from normality or their
+variance differs across rows. The calculation also treats the fitted
+parameters as fixed. It does not account for uncertainty in the
+regression or guarantee an unbiased estimate of the true sampling
+variance. The `bias_correction` argument to
+[`sm_estimate()`](https://joonho112.github.io/sitemix/reference/sm_estimate.md)
+concerns the original SE calculation and is a separate choice.
 
 ## 4. The Wilson-centered raw-scale offset
 
-The binomial variance has a rate-dependent factor p(1-p), which
-motivates the offset in (M6.2). Substituting a boundary estimate
-\hat\pi\in\\0,1\\ makes its logarithm undefined. For flagged boundary
-rows, the implementation instead uses
+At a site with C\_{jt} cases among n\_{jt} students, write
+\hat\pi\_{jt}=C\_{jt}/n\_{jt}. For an interior proportion, M6.2 uses
+p^\*\_{jt}=\hat\pi\_{jt}. When all or none of the students are cases,
+the logarithm of \hat\pi\_{jt}(1-\hat\pi\_{jt}) is undefined. On these
+flagged rows the function uses the Wilson score center (Wilson, 1927),
+with z=\Phi^{-1}(0.975).
 
 p^\*\_{jt} \\=\\ \frac{\hat\pi\_{jt} + z^2/(2n\_{jt})}{1 + z^2/n\_{jt}}
-\\=\\ \frac{C\_{jt} + z^2/2}{n\_{jt} + z^2}
+\\=\\ \frac{C\_{jt} + z^2/2}{n\_{jt} + z^2}.
 
-with z=\Phi^{-1}(0.975). This is the Wilson score center (Wilson, 1927);
-taking z\approx2 gives the related plus-four center (Agresti & Coull,
-1998). Interior rows use their raw estimates, and the result is clamped
-away from zero and one at machine precision. Using this center for the
-offset is a package modeling choice. It does not replace the response
-variance: an input SE of zero still cannot enter the log-variance
-regression.
+Taking z\approx 2 gives the related plus-four center (Agresti & Coull,
+1998). Using the Wilson center in this offset is a choice made in
+sitemix. The function keeps p^\*\_{jt} away from zero and one at machine
+precision before computing `p_offset = log(p_star * (1 - p_star))`.
 
-The model-frame column is not this probability itself. It is
-`p_offset = log(p_star * (1 - p_star))`, the term
-\ell^{\mathrm{off}}\_{jt} in (M6.2). A custom formula should therefore
-use `offset(p_offset)`, not apply a second probability-to-log
-transformation.
+For example, with zero cases among ten students, p^\* is about 0.139 and
+`p_offset` is about -2.124. A custom formula can use `offset(p_offset)`
+directly. The point estimate remains zero. The offset changes a
+predictor only. If the supplied SE is zero, the row still cannot enter a
+regression of log variance.
 
 ### Inputs with a finite-population correction
 
-Smoothing consumes the SEs already present in the input. If those SEs
-were adjusted for simple random sampling without replacement (SRSWOR),
-the fitted response contains that adjustment. For the plug-in arcsine
-calculation with `anscombe = FALSE`, let N\>n be the finite population
-size and q=(N-n)/(N-1)\>0. The supplied variance is q/(4n), so
+Suppose the n students are a simple random sample drawn without
+replacement from a roster of N\>n students. The supplied SE already
+reflects the finite-population correction (FPC). For the plug-in arcsine
+calculation with `anscombe = FALSE`, define q=(N-n)/(N-1). The supplied
+variance is q/(4n), giving
 
-\log(s^2)=-\log 4-\log n+\log q,
+\log(s^2)=-\log 4-\log n+\log q.
 
-Variation in q across rows can change the fitted denominator slope; the
-default smoothing formula does not add an FPC offset. This equation does
-not cover Anscombe or bias-corrected inputs. Those inputs retain their
-own SE calculation, described in [Binomial standard errors and
+If q varies with sample size, the fitted slope in M6.1 can differ from
+-1. The default formula includes no separate FPC offset. For Anscombe or
+bias-corrected inputs use the corresponding SE calculations in [Binomial
+standard errors and
 transformations](https://joonho112.github.io/sitemix/articles/m2-scalar-se-binomial.md).
-At an exact census, the SE is zero and the row is excluded from the
-log-variance fit.
+At a census the sampling SE for the finite population is zero, and the
+regression excludes the row.
 
-By default, the returned object keeps `se`, `se_raw`, and the sampling
-information used to calculate them. If overwrite is requested and
-allowed, the original SEs are saved in `se_pre_smoothing` or
-`se_raw_pre_smoothing`. The unchanged FPC fields continue to describe
-the original design calculation; they do not establish a new
-design-based interpretation for the smoothed SE.
+The sampling fields continue to describe the original design calculation
+after smoothing. Their presence gives no assurance that the fitted SE
+estimates uncertainty under that design.
 
 ## 5. An additive model for a curved relationship
 
-With `method = "gam"`, the default `scale = "se"`, `by = NULL` model
-replaces the straight-line term with a smooth function:
+A constant slope may be too restrictive. With `method = "gam"`,
+`scale = "se"` and `by = NULL`, the default generalized additive model
+(GAM) replaces the linear term in M6.1 with a smooth function f of log
+sample size.
 
 \log v\_{jt} \\=\\ \beta_0 + f(\log n\_{jt}) + \varepsilon\_{jt}.
 \tag{M6.3}
 
-The default call uses
-[`mgcv::gam()`](https://rdrr.io/pkg/mgcv/man/gam.html) with `s(log_n)`,
-a Gaussian family with an identity link, and `method = "REML"` to
-estimate smoothness. The smooth uses a penalized thin plate regression
-spline, the default basis for
-[`mgcv::s()`](https://stat.ethz.ch/R-manual/R-devel/library/mgcv/html/s.html).
-The penalty controls how much curvature is fitted. For
-`scale = "se_raw"`, the formula also includes `offset(p_offset)`; `by`
-columns again add factor main effects.
+This option requires the `mgcv` package. In its call to
+[`mgcv::gam()`](https://stat.ethz.ch/R-manual/R-devel/library/mgcv/html/gam.html),
+sitemix specifies `method = "REML"` to select smoothness by restricted
+maximum likelihood. The default model has Gaussian errors and an
+identity link. Under the usual settings,
+[`mgcv::s()`](https://stat.ethz.ch/R-manual/R-devel/library/mgcv/html/s.html)
+uses a thin plate regression spline for `s(log_n)`. Its penalty limits
+the curvature of the fitted relationship. The default formula adds
+`offset(p_offset)` for `scale = "se_raw"` and factor main effects for
+columns named in `by`.
 
-Wood’s treatment of additive models (Wood, 2017) and the [`mgcv::gam()`
-documentation](https://stat.ethz.ch/R-manual/R-devel/library/mgcv/html/gam.html)
-describe the fitting method. Applying it to these log-variance inputs is
-the package’s choice, and those sources do not establish an improvement
-in sitemix SEs or interval coverage. The conversion back to variance
-above uses the estimated scale parameter of the GAM; its log-normal
-interpretation applies to the default Gaussian model and requires
-reconsideration if that family or error structure is changed.
+The spline and penalty are standard tools in additive models (Wood,
+2017). Here we apply them to log variance estimates. A more flexible fit
+need not give better estimates of sampling variance or better interval
+coverage. If you change the family or error structure, reconsider the
+log-normal interpretation of the transformation in Section 3.
 
 ## 6. Which rows are fitted
 
-After validating the input object, the function selects rows that are
-not suppressed and have a finite, positive selected SE and denominator.
-With the default `scope = "all"`, every such row is eligible.
-`scope = "tier2"` further restricts the fit to 11\le n\le29; this
-interval is fixed and does not follow `accountability_n` or
-`flag_below_accountability`. If supplied, `min_n` also requires
-`n >= min_n`. The Tier 2 label in
-[`sm_suppression_report()`](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md)
-uses a separate, adjustable reporting threshold.
+Consider the 50 simulated sites in `prek_sim`. All 50 have positive,
+finite SEs and denominators in 2024 for the indicator examined below.
+Only 27 have between 11 and 29 students. Switching from `scope = "all"`
+to `scope = "tier2"` would therefore change whether we can fit a model
+at the default minimum of 50 rows.
 
-The fitted SEs replace values only in eligible rows of the added column.
-Other rows retain their input values, including zero SEs for exact
-censuses and missing SEs for suppressed rows. Thus a successful fit does
-not imply that every row in the result has a positive or finite SE.
-Objects containing non-identified suppression-sensitivity estimates are
-rejected before fitting.
+The function first checks the estimates table. It rejects a table
+containing rows from a suppression sensitivity analysis, where the
+variance is unidentified. Rows with missing SEs due to suppression may
+remain in the table. The following rules determine which rows contribute
+to both fitting and prediction.
 
-At least `min_rows` eligible rows are needed; the default is `50L`. If
-fewer qualify, the function skips fitting, copies the selected input SE
-column to the alternative column, and records `status = "skipped"` in
-both summary attributes. It performs no overwrite, even with
-`overwrite = TRUE`, and adds no new residuals, fitted model, or
-pre-smoothing snapshots.
+- With `scope = "all"` (default), exclude suppressed rows and use rows
+  with a positive, finite denominator and a positive, finite selected
+  SE.
+- With `scope = "tier2"`, also require 11\le n\le29. The limits are
+  fixed. Changing `accountability_n` or the corresponding
+  `flag_below_accountability` does not move them. The Tier 2 definition
+  in
+  [`sm_suppression_report()`](https://joonho112.github.io/sitemix/reference/sm_suppression_report.md)
+  uses an adjustable reporting threshold.
+- If you supply `min_n`, require `n >= min_n` as well.
+
+The alternative column retains the input SE on all other rows, including
+a zero for an exact census and a missing value for a suppressed
+estimate. If fewer than `min_rows` rows qualify, the whole column copies
+the selected SE and `var_method_smoothed` copies `var_method`. Both
+summary attributes record `status = "skipped"`. Neither original SE
+column changes, even with `overwrite = TRUE`. It adds no new residuals,
+fitted model or saved pre-smoothing values.
 
 ### Warnings and fit diagnostics
 
-Four warning classes describe distinct conditions:
+First check `attr(result, "smoother_fit_summary")$status`, where
+`result` is the returned table. A copied SE and a fitted SE that happens
+to equal the input can look identical. The following warnings help
+distinguish these cases and identify assumptions worth checking.
 
-- `sitemix_warning_smoother_skipped`: fewer than `min_rows` rows
-  qualified. Inspect the row selection before interpreting the
-  alternative column as fitted values.
-- `sitemix_warning_smoother_multi_year_default`: eligible rows span
-  multiple years and `by = NULL`. Use `by = "year"` for a year fixed
-  effect in one fit, or call the function on separate yearly subsets for
-  separate fits.
-- `sitemix_warning_unexpected_slope`: a loglinear fit using
-  `scale = "se"` on arcsine or Anscombe-arcsine rows has a finite
-  `log_n` coefficient more than 0.15 from -1. Interpret the slope
-  alongside any corrections already included in the input SEs.
-- `sitemix_warning_raw_scale_smoothing`: the first request for
-  `scale = "se_raw"` after loading the package. The default formula
-  includes `offset(p_offset)`; a custom formula needs its own
-  appropriate rate-dependent term.
+| Warning | What to check |
+|:---|:---|
+| `sitemix_warning_smoother_skipped` | Fewer than `min_rows` rows qualified. Count the eligible rows before interpreting the alternative column. |
+| `sitemix_warning_smoother_multi_year_default` | Eligible rows span several years with `by = NULL`. A year effect allows a different intercept. For separate fits, call the function on each year’s data. |
+| `sitemix_warning_unexpected_slope` | For a log-linear fit to `se` with only arcsine or Anscombe-arcsine rows eligible, the finite `log_n` coefficient differs from -1 by more than 0.15. Check which adjustments the input SEs include. |
+| `sitemix_warning_raw_scale_smoothing` | The first `scale = "se_raw"` request after loading the package prompts a reminder about the offset. A custom formula needs its own term for the rate. |
 
-The `smoother_fit_summary` attribute records the current fit status,
-formula, eligible-row count, and relationship to any covariance
-matrices. After fitting, it also records rank, convergence, prediction
-checks, and model summaries. The `smoothing` attribute records the
-settings and eligible row indices. With `return_diagnostics = TRUE`, a
-completed fit adds `residual_log_var` and the `smoother_fit` attribute.
-Check the current status first: a skipped call adds no new fitted model
-or residuals.
+The `smoother_fit_summary` attribute gives the formula, eligible row
+count and relation to any covariance matrices. For a completed fit it
+also reports rank, convergence, prediction checks and model summaries.
+The `smoothing` attribute gives the settings and indices of the eligible
+rows. With `return_diagnostics = TRUE`, a completed fit adds
+`residual_log_var` and the `smoother_fit` attribute.
 
-A custom formula must use `log_var` as its response and the model
-variables and terms documented in
+A custom formula must have `log_var` on the left and use the terms
+listed in
 [`?sm_smooth_variance`](https://joonho112.github.io/sitemix/reference/sm_smooth_variance.md).
-The fitted model must have full rank, positive residual degrees of
-freedom, and finite predictions for all eligible rows; a GAM must also
-converge. Failure raises an error instead of substituting a fallback
-fit.
+The fit must include every eligible row, have full rank and positive
+residual degrees of freedom, and give finite coefficients, residuals and
+predictions. A GAM must also report convergence. A failed check stops
+the calculation. A returned fit can still carry an optimization warning,
+as Section 8 illustrates.
 
 ### Overwrite and covariance matrices
 
-When enough rows qualify to fit, `overwrite = TRUE` is rejected with
-`sitemix_error_smoothing_v_stale` if an eligible row has a `V` matrix on
-the selected SE scale. Keeping that matrix while replacing its SE could
-make the diagonal inconsistent. A matrix on a different scale remains
-unchanged, and its relation to the selected scale is recorded in
-`smoothing$v`. The insufficient-row skip described above occurs before
-the overwrite rejection and leaves both SEs and `V` unchanged.
+With `overwrite = FALSE`, compare the fitted SE with the original one in
+the same row. Read `se_smoothed` alongside `se`, or `se_raw_smoothed`
+alongside `se_raw`. The column `var_method_smoothed` describes the
+current alternative.
 
-If overwrite is allowed, `scale = "se"` replaces eligible `se` values.
-With `scale = "se_raw"`, it replaces eligible `se_raw` values and also
-updates `se` for rows with `estimate_scale = "none"`. Transformed `se`
-values are preserved in that raw-column operation. `var_method` changes
-where `se` changes; `var_method_smoothed` describes the alternative SEs.
+With `overwrite = TRUE` and a successful fit, the selected column also
+changes on eligible rows.
 
-## 7. Checking the returned columns
+- Selecting `"se"` replaces `se` alone. Even on untransformed rows it
+  can then differ from `se_raw`.
+- Selecting `"se_raw"` replaces `se_raw` and also updates `se` where
+  `estimate_scale = "none"`. Rows with transformed estimates keep their
+  transformed SEs.
 
-This example fits the two default loglinear formulas to the 2024 FRPM
-estimates and checks that the original columns are preserved. All rows
-in this example have finite SEs; the checks on the whole column below
-therefore apply to this example, while the general rules for missing or
-zero input values are given in Section 6. The calls explicitly use
-`min_rows = 2`, rather than the default 50.
+Wherever `se` changes, `var_method` records the fitted method. For each
+column replaced, `se_pre_smoothing` or `se_raw_pre_smoothing` saves the
+values just before the latest replacement. Save the initial estimates
+separately if you plan to fit more than once.
+
+Smoothing leaves every covariance matrix in `V` unchanged. Suppose a
+matrix on the selected scale has a diagonal equal to the original
+squared SE. Replacing the SE could break that equality. If enough rows
+qualify for a fit and one of them has a matrix on that scale, a call
+with `overwrite = TRUE` stops (`sitemix_error_smoothing_v_stale`). If
+too few rows qualify, the fit is skipped, and both the SEs and `V` stay
+as they are. A matrix on a different scale can remain in the table.
+Check `attr(result, "smoothing")$v` for the scales compared.
+
+Keep the alternative and `var_method_smoothed` together. The package
+checks them by site, year and indicator, including after a skipped fit.
+Selecting only the original set of columns and any required FPC fields
+discards the fit details. In that case
+[`sm_diagnose()`](https://joonho112.github.io/sitemix/reference/sm_diagnose.md)
+reports `smoothing_present = FALSE`. Any overwritten SE and its method
+label remain in the table. Return to the saved input for the original
+values.
+
+## 7. Fits to the simulated sites
+
+We estimate the proportion of students eligible for free or
+reduced-price meals (FRPM) in 2024 at each of the 50 simulated sites. We
+then fit M6.1 to the arcsine SEs. All 50 rows qualify.
 
 ``` r
 
-data(prek_sim, package = "sitemix")
-est <- sm_estimate(
-  subset(prek_sim, year == 2024),
-  family = "binomial", indicator = "frpm"
-)
-est_s <- sm_smooth_variance(
-  est, method = "loglinear", return_diagnostics = TRUE, min_rows = 2
-)
+library(sitemix)
+library(dplyr)
 
-# Check the smoothed SEs in this eligible-row example.
-stopifnot(all(is.finite(est_s$se_smoothed)))
-stopifnot(all(est_s$se_smoothed >= 0))
+est <- prek_sim |>
+  filter(year == 2024) |>
+  sm_estimate(family = "binomial", indicator = "frpm")
 
-# The default transformed-scale formula has no offset.
-fit_formula <- formula(attr(est_s, "smoother_fit"))
-stopifnot(identical(deparse(fit_formula), "log_var ~ log_n"))
-
-est_raw <- capture_expected_sitemix_warning(
-  sm_smooth_variance(
-    est, method = "loglinear", scale = "se_raw",
-    return_diagnostics = TRUE, min_rows = 2
-  ),
-  "sitemix_warning_raw_scale_smoothing"
-)
-raw_formula <- formula(attr(est_raw, "smoother_fit"))
-stopifnot(identical(deparse(raw_formula),
-                    "log_var ~ log_n + offset(p_offset)"))
-
-# The default call retains the original SE column.
-stopifnot(all.equal(est_s$se, est$se, tolerance = 1e-12))
-
-# Keep the original method label and record the smoothed alternative.
-stopifnot(identical(est_s$var_method, est$var_method))
-stopifnot("var_method_smoothed" %in% names(est_s))
-
-# Retain the original SEs and finite-population fields.
-counts <- readRDS(system.file("extdata", "prek_sim_counts.rds",
-                              package = "sitemix"))
-fpc_counts <- counts[counts$year == 2024,
-                     c("site_id", "year", "n_jt", "c_jt_frpm")]
-est_fpc <- sm_estimate_from_counts(
-  fpc_counts, family = "binomial", indicator = "frpm",
-  fpc = 2 * fpc_counts$n_jt, min_n = 1L
-)
-est_fpc_s <- sm_smooth_variance(est_fpc, method = "loglinear", min_rows = 2L)
-fpc_fields <- c(
-  "population_size", "sampling_fraction",
-  "fpc_variance_multiplier", "fpc_se_multiplier",
-  "variance_multiplier_applied", "se_multiplier_applied",
-  "sampling_design", "variance_rule"
-)
-stopifnot(identical(est_fpc_s$se, est_fpc$se))
-stopifnot(identical(est_fpc_s$se_raw, est_fpc$se_raw))
-stopifnot(all(vapply(fpc_fields, function(field) {
-  identical(est_fpc_s[[field]], est_fpc[[field]])
-}, logical(1))))
+arcsine_fit <- est |>
+  sm_smooth_variance(method = "loglinear", return_diagnostics = TRUE)
+sm_plot_smoothing(arcsine_fit)
 ```
 
-The transformed-scale fit uses all 50 rows and reproduces the original
-uncorrected arcsine SEs to numerical precision. That follows from their
-1/(2\sqrt n) relationship; it is not evidence that smoothing improves
-uncertainty estimation. The raw-column fit uses the additional rate
-offset. Both fits preserve the original SE and calculation-label columns
-by default.
+![Smoothed against original arcsine standard errors for 50 sites. Every
+point lies on the dashed line of
+equality.](m6-variance-smoothing-theory_files/figure-html/arcsine-fit-1.png)
 
-The final part sets each simulated finite population to twice the sample
-size and checks the eight returned sampling fields. Preserving those
-fields records the original SRSWOR calculation. It does not test the
-statistical performance of smoothed SEs under finite-population
-sampling.
+Every point lies on the dashed line. The fit returns the SEs we gave it,
+since they follow (M6.1) without error. The figure would look the same
+if the SEs described the sampling uncertainty poorly.
+
+On the proportion scale the rate matters as well. We fit M6.2, and then
+the same model without the offset, so that the fitted SE can depend on
+sample size alone.
+
+``` r
+
+with_rate <- est |>
+  sm_smooth_variance(
+    method = "loglinear", scale = "se_raw", return_diagnostics = TRUE
+  )
+#> Warning: Raw-scale variance smoothing is using a scale-aware default offset.
+#> ✖ Expected `` raw-scale model includes the rate-dependent offset `p_offset` ``.
+#> ℹ Actual: `` `scale = "se_raw"` requested ``.
+#> ℹ Fix: If you override `formula`, include `offset(p_offset)` or another rate-dependent term.
+without_rate <- est |>
+  sm_smooth_variance(
+    method = "loglinear", scale = "se_raw", formula = log_var ~ log_n,
+    return_diagnostics = TRUE
+  )
+
+sm_plot_smoothing(without_rate)
+```
+
+![Smoothed against original standard errors of the proportions, in
+percentage points, from the model without the offset. Fifteen of 50
+sites lie above the dashed line of equality, the farthest at 15.1
+against 10.5 points, and 35 lie below
+it.](m6-variance-smoothing-theory_files/figure-html/raw-fit-1.png)
+
+``` r
+
+
+bind_rows(
+  "arcsine" = coef(attr(arcsine_fit, "smoother_fit")),
+  "raw, with offset" = coef(attr(with_rate, "smoother_fit")),
+  "raw, without offset" = coef(attr(without_rate, "smoother_fit")),
+  .id = "model"
+)
+#> # A tibble: 3 × 3
+#>   model               `(Intercept)`  log_n
+#>   <chr>                       <dbl>  <dbl>
+#> 1 arcsine                     -1.39 -1    
+#> 2 raw, with offset             0    -1    
+#> 3 raw, without offset         -1.75 -0.935
+```
+
+The table gives the intercept and slope of each fit. For the first two
+they are the values we derived in Section 3, -\log 4\approx-1.386 and -1
+on the arcsine scale and zero and -1 on the proportion scale. A figure
+for the second fit would again show all points on the line.
+
+Without the offset, sites of the same size receive the same SE whatever
+their rate. S001 has nine students and a rate of 11.1%, and its SE rises
+from 10.5 to 15.1 percentage points. S003 has eight students and a rate
+of 50%, and its SE falls from 17.7 to 16.0. The binomial model gives us
+no reason to make these changes. The offset keeps the dependence on the
+rate in the fit.
+
+Finally suppose the target at each site is a finite population twice the
+size of the sample.
+
+``` r
+
+sampled_half <- system.file(
+  "extdata", "prek_sim_counts.rds", package = "sitemix"
+) |>
+  readRDS() |>
+  filter(year == 2024) |>
+  select(site_id, year, n_jt, c_jt_frpm)
+
+half_fit <- sampled_half |>
+  sm_estimate_from_counts(
+    family = "binomial", indicator = "frpm", fpc = 2 * sampled_half$n_jt
+  ) |>
+  sm_smooth_variance(method = "loglinear")
+
+half_fit |>
+  filter(site_id == "S001") |>
+  select(site_id, n, population_size, fpc_variance_multiplier, se, se_smoothed)
+#> # A tibble: 1 × 6
+#>   site_id     n population_size fpc_variance_multiplier    se se_smoothed
+#>   <chr>   <int>           <dbl>                   <dbl> <dbl>       <dbl>
+#> 1 S001        9              18                   0.529 0.121       0.121
+```
+
+At S001 we now sample nine of 18, so the variance multiplier is 9/17.
+The SE is about 0.1213 and its fitted alternative about 0.1207. The
+multiplier varies with sample size, and the fit absorbs only part of
+that variation. The columns that describe the sampling design are
+unchanged. They describe the original SE and not the fitted one. To
+assess the accuracy of fitted SEs, we need a known target.
 
 ## 8. What the fixed simulation shows
 
-The maintainer script `inst/scripts/audit-smoothing-simulation.R`
-compares unsmoothed SEs with loglinear and GAM alternatives. The
-recorded full run used seed `20260712` and 60 replicates. Each replicate
-generated independent binomial counts on an 84-row grid: 12 denominators
-from 8 to 150 crossed with seven true rates from 0.02 to 0.98. The four
-reporting strata crossed n\le20 versus larger n with near-boundary rates
-(p\le0.10 or p\ge0.90) versus interior rates.
+Does a fitted SE give a more accurate estimate of variance, an interval
+with coverage closer to 95%, or more accurate weights? These questions
+can yield different answers even with the same point estimates.
 
-The estimates used `vst = "arcsine"`,
-`boundary_method = "wilson_floor"`, and `min_n = 1`, without FPC. Each
-smoother used all eligible rows, `min_rows = 50`, `bias_correct = TRUE`,
-and `overwrite = FALSE`. The variance targets, calculated separately
-from the package helpers, were the arcsine working approximation 1/(4n)
-and the exact binomial proportion variance p(1-p)/n. The first target is
-not the exact finite-sample variance of the transformed estimator.
+### Design and comparisons
 
-Relative variance MSE means the average of \[(\hat v-v)/v\]^2, using the
-target v on the corresponding scale. Coverage measures symmetric normal
-intervals for p or \arcsin\sqrt p, using the same point estimates with
-each candidate SE. The weight measure is the average total-variation
-distance between normalized 1/\hat v weights and normalized target 1/v
-weights; it does not evaluate a fitted hierarchical model.
+In each of 60 replicates we generated independent binomial counts for 84
+combinations of a denominator n and a population proportion p. The 12
+denominators ranged from 8 to 150 and the seven proportions from 0.02 to
+0.98. To form four strata, we crossed n\le20 versus n\>20 with rates
+near a boundary (p\le0.10 or p\ge0.90) versus rates in between.
 
-The recorded raw-scale results were:
+The initial estimates used `vst = "arcsine"`,
+`boundary_method = "wilson_floor"` and `min_n = 1`, with no FPC. Within
+each replicate we fit both models on each scale using all eligible rows,
+`min_rows = 50`, `bias_correct = TRUE` and `overwrite = FALSE`. The
+proportions and transformed estimates were the same for all three SE
+choices on their respective scales.
+
+The simulation script calculates the variance targets separately from
+the package. With `scale = "se_raw"` the target is the exact binomial
+variance p(1-p)/n, and both fitted models include the rate offset. With
+`scale = "se"` the target is the arcsine working approximation 1/(4n).
+This approximation can differ from the finite-sample variance of the
+transformed proportion.
+
+We compare the methods in three ways.
+
+- **Variance accuracy.** For estimated variance \hat v and target v,
+  average \[(\hat v-v)/v\]^2 over the simulated rows. This is the
+  relative mean squared error (MSE) in the table.
+- **Coverage.** Center a symmetric normal interval on the sample
+  proportion or its arcsine square root and use the selected SE. Count
+  the fraction of intervals containing p or \arcsin\sqrt p,
+  respectively.
+- **Weights.** Within a replicate, normalize the 1/\hat v weights to sum
+  to one. Do the same for 1/v. Half the sum of the absolute differences
+  gives the total variation distance. The table averages this distance
+  over replicates. We did not fit a hierarchical model.
+
+### Results on the proportion scale
 
 | Method     | Relative variance MSE | 95% interval coverage | Weight distance |
 |:-----------|----------------------:|----------------------:|----------------:|
@@ -379,33 +477,81 @@ The recorded raw-scale results were:
 | Loglinear  |                1.5980 |                0.9452 |          0.2042 |
 | GAM        |                1.5889 |                0.9442 |          0.2047 |
 
-Both raw-scale smoothers moved pooled coverage closer to 95%, while more
-than doubling relative variance MSE and slightly increasing weight
-distortion. On the transformed scale, all three methods reproduced the
-deterministic variance target to numerical precision, and all had
-coverage about 0.9101. Agreement with 1/(4n) therefore did not imply
-nominal coverage.
+Both fitted models moved pooled coverage closer to 95%. For the
+log-linear fit the change was about 0.8 percentage points, from 93.73%
+to 94.52%. Yet relative variance MSE more than doubled for each fit, and
+the estimated weights moved slightly farther from the target weights.
+The improvement in pooled coverage alone would give an incomplete
+account of this comparison.
 
-The criteria specified in advance by the maintainer required all of the
-following: at least 10% lower pooled relative MSE; no stratum with more
-than 10% relative-MSE deterioration; increases in absolute coverage
-error of at most 0.01 overall and 0.03 in every stratum; and at least 5%
-lower weight distance. For effectively zero baseline errors, matching
-that baseline counted as equality, not improvement. None of the four
-scale-by-method candidates met all criteria.
+### Results on the arcsine scale
 
-These results do not support a general recommendation to smooth or
-overwrite SEs. They also do not establish that smoothing is inferior
-under other data-generating processes. The simulation contains no
-finite-population sampling, suppression, covariance matrices,
-multiple-year trends, or downstream hierarchical model. The function
-remains an optional, experimental way to compare alternative SEs.
+All three calculations reproduced 1/(4n) to numerical precision. The
+proportion of intervals covering \arcsin\sqrt p was about 0.9101 for
+each. Even the original SE, which agrees with the working target by
+construction, gave coverage well below 95% on this grid.
 
-For worked comparisons with a GAM and Fréchet sensitivity results, see
-[Variance smoothing and Fréchet sensitivity
+There is an additional limitation for the GAM. The simulation script
+suppresses warnings during fitting. We reran it with warning collection
+enabled using sitemix 1.0.0, R 4.6.2 and `mgcv` 1.9-4 on macOS (Apple
+silicon). **Each of the 60 arcsine GAM fits issued an optimization
+warning** (“Fitting terminated with step failure”). Each fit also
+reported `converged = TRUE`. We observed no such step warning in the 60
+raw-scale GAM fits or in either set of log-linear fits.
+
+The two runs returned identical simulation values. On the arcsine scale
+the response is already an exact linear function of log sample size.
+Reproducing that line tells us little about how well a spline can
+estimate an unknown relationship. The numerical agreement does not
+establish that smoothness selection succeeded.
+
+### How far do the results extend?
+
+The script compares each fitted method with the original SEs on the same
+scale. It requires all five conditions below.
+
+1.  Pooled relative MSE falls by at least 10%.
+2.  Relative MSE rises by no more than 10% in any of the four strata.
+3.  The absolute difference between pooled coverage and 0.95 rises by at
+    most 0.01.
+4.  The corresponding increase is at most 0.03 in each stratum.
+5.  The average weight distance falls by at least 5%.
+
+The script counted a tie when both relative MSEs were at most 10^{-20}
+or both weight distances were at most 10^{-12}, respectively. None of
+the four combinations of method and scale met every criterion. This
+comparison gives us little reason to replace the original SEs for these
+data.
+
+The experiment used one grid of independent binomial counts. It included
+no finite-population sampling, suppression, covariance matrices, trends
+across years or subsequent hierarchical analysis. In other applications,
+the accuracy of generalized variance functions has depended on how
+observations were grouped and on how rarely particular groups occurred
+(Siems & Münnich, 2025). That study examined other models and data. For
+a new set of sites, assess the proposed SEs under the sampling design
+and for the comparisons you intend to make.
+
+### Reproducing the comparison
+
+The examples in Section 7 use only the installed package. The separate
+simulation uses `tools/ci/audit-smoothing-simulation.R` in the
+development repository. The script is excluded from the package archive
+and installation. From the repository root, with the development
+dependencies and `mgcv` installed, run
+`Rscript --vanilla tools/ci/audit-smoothing-simulation.R --seed=20260712 --reps=60`.
+This command reproduces the numerical comparison with the script’s usual
+warning suppression. To see the fit warnings, run a copy in the same
+directory with the call to `suppressWarnings` removed from
+`.sm_simulation_fit_alternatives()`.
+
+For a worked GAM example, see [Variance smoothing and Fréchet
+sensitivity
 analysis](https://joonho112.github.io/sitemix/articles/a7-variance-smoothing-and-frechet.md).
-For the scope of the Fréchet calculation itself, see [Pairwise Fréchet
-bounds and projected dependence
+That example uses untransformed estimates and the default
+`scale = "se"`, so it omits the rate offset. For the assumptions behind
+the dependence calculations, see [Pairwise Fréchet bounds and projected
+dependence
 scenarios](https://joonho112.github.io/sitemix/articles/m7-frechet-envelope-theory.md).
 
 ## References
@@ -419,6 +565,10 @@ Fay, R. E., & Herriot, R. A. (1979). Estimates of income for small
 places: An application of James-Stein procedures to census data.
 *Journal of the American Statistical Association*, *74*(366), 269–277.
 <https://doi.org/10.1080/01621459.1979.10482505>
+
+Siems, I., & Münnich, R. (2025). Assessing the quality of generalized
+variance functions. *AStA Wirtschafts- Und Sozialstatistisches Archiv*,
+*19*(3–4), 205–221. <https://doi.org/10.1007/s11943-025-00365-5>
 
 Wilson, E. B. (1927). Probable inference, the law of succession, and
 statistical inference. *Journal of the American Statistical

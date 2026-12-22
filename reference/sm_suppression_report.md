@@ -1,11 +1,11 @@
-# Summarize suppression and reporting thresholds in aggregate data
+# Count suppressed values and small denominators in a published table
 
-`sm_suppression_report()` counts publisher-suppressed rows and rows
-below a chosen denominator threshold. It also reports whether suppressed
-denominators are observed. Use it to examine published input data before
-calling
-[`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md).
-It does not fill in hidden values.
+`sm_suppression_report()` counts how often a publisher withheld a value
+and how often an observed group fell below a reporting threshold. Use it
+before
+[`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md)
+to see which counts and denominators are available. It does not fill in
+hidden values.
 
 ## Usage
 
@@ -19,7 +19,7 @@ sm_suppression_report(
   indicator_col = NULL,
   subgroup_col = NULL,
   suppression_col = NULL,
-  suppression_flag_value = "",
+  suppression_flag_value = NULL,
   suppression_when = NULL,
   min_n = 10L,
   accountability_n = 30L
@@ -30,198 +30,217 @@ sm_suppression_report(
 
 - x:
 
-  A data frame or tibble of aggregate input data. Required columns
-  depend on the input format; see
-  [`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md).
+  A data frame or tibble with site and year identifiers. In a long table
+  use `c_jt` and `n_jt` for the numerator and denominator. In a wide
+  table use `c_jt_<indicator>` with either a common `n_jt` or matching
+  `n_jt_<indicator>` columns. Keep the two layouts separate, including
+  after renaming columns.
 
 - by:
 
-  A character vector, or `NULL` for one overall row. Columns to group
-  the report by after aggregate normalization. Defaults to
-  `c("subgroup", "year")`. Each group gets its own row in the returned
-  tibble.
+  Distinct names of columns to group by after mapping the names and
+  expanding wide rows. The default is `c("subgroup", "year")`. Use
+  `NULL` for one overall row.
 
 - id_cols:
 
-  Character vector of length two. Site and year column names. Defaults
-  to `c("site_id", "year")`.
+  Two column names, site followed by year. Defaults to
+  `c("site_id", "year")`.
 
 - numerator_col:
 
-  Character scalar or `NULL` (default `NULL`). Source numerator column
-  name. Required when the publisher uses other column names.
+  Name of the column to use as `c_jt`. Leave `NULL` (default) for the
+  standard names in `x`.
 
 - denominator_col:
 
-  Character scalar or `NULL` (default `NULL`). Source denominator column
-  name. Required when the publisher uses other column names.
+  Name of the column to use as `n_jt`. Leave `NULL` (default) for the
+  standard names in `x`.
 
 - indicator_col:
 
-  Character scalar or `NULL` (default `NULL`). Source indicator column
-  for long-form input (one row per site-year-indicator).
+  Name of the indicator column in a long table. With `NULL` (default),
+  use `indicator` if present. A long table without this column gets the
+  label `"aggregate"`.
 
 - subgroup_col:
 
-  Character scalar or `NULL` (default `NULL`). Source subgroup column
-  for publisher files with subgroup decomposition.
+  Name of the subgroup column. With `NULL` (default), use `subgroup` if
+  present.
 
 - suppression_col:
 
-  Character scalar or `NULL` (default `NULL`). Source publisher
-  suppression flag column. With `NULL`, an existing `suppression_flag`
-  column is used.
+  Name of the publisher's suppression flag. With `NULL` (default), use
+  `suppression_flag` if present. In a wide table the flag applies to
+  every indicator in the row.
 
 - suppression_flag_value:
 
-  Value or vector of values marking publisher suppression in
-  `suppression_col`. Defaults to `""` (the empty string).
+  One or more markers for suppression. Each must have a value. For a
+  logical flag, `TRUE` means suppressed. Leave the default `NULL` or
+  supply a single `TRUE`. Negate a column that marks observed rows. For
+  a character or factor flag, specify the marker, for example `"*"` for
+  an asterisk or `""` for a blank. Missing flags alone do not indicate
+  suppression.
 
 - suppression_when:
 
-  Function or `NULL` (default `NULL`). Optional predicate returning one
-  logical value per normalized row; overrides flag and missing-numerator
-  detection.
+  A function of the numerators `C`, denominators `N` and optionally the
+  logical `flag`. The default (`NULL`) uses the Tier 1 rule above.
+  Return `TRUE` or `FALSE` for each expanded row or a single logical
+  value for all rows. Do not return `NA`. Always mark a missing
+  numerator with a positive denominator. For example,
+  `function(C, N, flag) is.na(C) | flag` also marks rows with both
+  counts missing. A function of counts alone can omit the marker for a
+  text or factor flag. Supply the marker when using `flag`,
+  `suppression_flag`, or `...` in the function, or when grouping by
+  `suppression_flag`.
 
 - min_n:
 
-  A positive whole number stored in the report's `min_n` attribute.
-  Defaults to `10L`. The tier counts use suppression status and
-  `accountability_n`; changing `min_n` alone does not change those
-  counts.
+  Positive whole number (default `10L`) saved in the `min_n` attribute.
+  Changing it alone leaves the tier counts unchanged.
 
 - accountability_n:
 
-  Positive integer scalar. Tier-2 / Tier-3 boundary. Among rows that are
-  not suppressed, those with \\n\_{jt} \<\\ `accountability_n` are Tier
-  2; those meeting the threshold are Tier 3. Defaults to `30L`.
+  Positive whole number (default `30L`) setting the smallest denominator
+  for Tier 3.
 
 ## Value
 
-A `sitemix_suppression_report` tibble with one row per group defined by
-`by` and the following columns:
+A `sitemix_suppression_report` tibble with one row for each combination
+of the `by` columns. A wide input row contributes once per indicator.
+The grouping columns are followed by these results.
 
-- group columns:
+- `n_rows`, `n_tier1`, `n_tier2`, `n_tier3`:
 
-  The grouping columns from `by` (e.g., `subgroup`, `year`).
+  Integer counts of all rows in the group and those in each tier.
 
-- `n_rows`:
+- `pct_suppressed`, `pct_below_accountability`:
 
-  Integer total row count in the group.
+  Proportions from 0 to 1. Both use `n_rows` as the denominator. The
+  first counts Tier 1 alone. The second counts Tiers 1 and 2 together,
+  including suppressed rows with large or hidden denominators.
 
-- `n_tier1`:
+- `n_denominator_missing`, `n_suppressed_hidden_denominator`:
 
-  Integer count of Tier 1 (publisher- suppressed) rows in the group.
-
-- `n_tier2`:
-
-  Integer count of Tier 2 (observed below `accountability_n`) rows.
-
-- `n_tier3`:
-
-  Integer count of Tier 3 (observed and meets threshold) rows.
-
-- `n_suppressed_hidden_denominator`:
-
-  Integer count of suppressed rows whose denominator is also hidden.
-
-- `n_denominator_missing`:
-
-  Integer count of rows with a missing denominator value.
-
-- `pct_suppressed`:
-
-  Numeric share of suppressed rows in the group (Tier 1).
-
-- `pct_below_accountability`:
-
-  Numeric share of suppressed rows plus rows that are not suppressed and
-  fall below the threshold: Tier 1 rows plus Tier 2 rows below
-  `accountability_n`.
+  Integer counts of all rows missing a denominator and the subset in
+  Tier 1, respectively.
 
 - `median_n_suppressed`:
 
-  Numeric; median denominator of suppressed rows when observable, else
-  `NA`.
+  Median of observed denominators in Tier 1, or `NA` if none are
+  observed.
 
 - `denominator_observed_on_suppressed`:
 
-  Logical; `TRUE` when every Tier 1 row in the group carries an
-  observable denominator.
+  `TRUE` if every Tier 1 denominator is observed, including when Tier 1
+  is empty.
 
 - `suppression_sources`:
 
-  Character; a compact list of the detection rules used (publisher flag,
-  missing numerator, or user predicate).
+  Comma-separated reasons for suppression in the group. The attribute
+  `suppression_detection_path` records the rule used for the table as a
+  whole.
 
 - `recommended_action`:
 
-  Character; a one-line recommendation distinguishing retained missing
-  estimates from an acknowledged variance sensitivity.
+  A suggested action for the group. When a denominator is hidden on a
+  suppressed row, exclude the row before estimation or consider the
+  sensitivity analysis in *Details*. The label for that choice is
+  `"drop_or_acknowledge_unquantified_sensitivity"`.
 
 - `sensitivity_role`:
 
-  Character with two values:
-
-  - `"none"` when Tier 1 is absent.
-
-  - `"nonidentified_variance_sensitivity"` otherwise.
+  `"none"` if Tier 1 is empty and `"nonidentified_variance_sensitivity"`
+  otherwise. The published counts do not identify the suppressed
+  proportion.
 
 - `sensitivity_numeric_variance_available`:
 
-  Logical; `TRUE` only when Tier-1 denominators are all observed, so a
-  separated worst-case variance can be quantified.
+  `TRUE` if there is at least one Tier 1 row and every Tier 1
+  denominator is observed.
 
 - `sensitivity_requires_acknowledgement`:
 
-  Logical; `TRUE` whenever a Tier-1 row is present.
+  `TRUE` if there is at least one Tier 1 row. A sensitivity analysis
+  then requires explicit acknowledgement.
 
 - `upper_bound_role`:
 
-  Character; identifies the legacy `"upper_bound"` option as a
-  non-identified variance-sensitivity scenario rather than an estimate.
-  This older counterpart of `sensitivity_role` uses `"not_applicable"`
-  when Tier 1 is absent, whereas `sensitivity_role` uses `"none"`.
+  Older name for `sensitivity_role`. It uses `"not_applicable"` when
+  Tier 1 is empty.
 
-Two older column names are also retained:
-`upper_bound_numeric_variance_available` mirrors
-`sensitivity_numeric_variance_available`;
-`upper_bound_requires_acknowledgement` mirrors
-`sensitivity_requires_acknowledgement`.
+Two older column names give the same information.
+
+- `upper_bound_numeric_variance_available` indicates whether a variance
+  can be calculated. The current name is
+  `sensitivity_numeric_variance_available`.
+
+- `upper_bound_requires_acknowledgement` indicates whether the analyst
+  must acknowledge the sensitivity assumption. This is also recorded in
+  `sensitivity_requires_acknowledgement`.
 
 ## Details
 
-The report groups rows into three tiers:
+Suppose a site reports that 1 of 9 students was eligible for free or
+reduced-price meals. At the default threshold of 30, this row falls in
+Tier 2. If the publisher withholds the 1 but reports the 9, the row
+falls in Tier 1 alone. The denominator is the same in both cases.
 
-- Tier 1 – suppressed:
+- Tier 1:
 
-  Rows identified by a publisher flag or a missing numerator with an
-  observed positive denominator. A `suppression_when` predicate
-  overrides both rules. Missing denominators alone do not identify
-  suppression.
+  The publisher flagged the count as suppressed or the numerator is
+  missing and the denominator is positive. A function supplied in
+  `suppression_when` replaces this rule.
 
-- Tier 2 – below threshold:
+- Tier 2:
 
-  Rows that are not suppressed and have an observed denominator smaller
-  than `accountability_n`.
+  The count is available and the observed denominator is smaller than
+  `accountability_n`.
 
-- Tier 3 – meets threshold:
+- Tier 3:
 
-  Rows that are not suppressed and have an observed denominator at least
-  as large as `accountability_n`.
+  The count is available and the observed denominator is at least
+  `accountability_n`.
 
-These tiers describe suppression and the chosen size threshold. The
-report retains missing-denominator counts separately. Its
-`accountability_n` threshold can be changed; it is distinct from the
-fixed 11–29 denominator range used by
-`sm_smooth_variance(scope = "tier2")`.
+An observed numerator, including zero, requires a denominator. When both
+counts are missing, the row counts toward `n_denominator_missing`. It
+enters Tier 1 only if a flag or your rule marks it as suppressed.
+Otherwise it belongs to no tier. The three tier counts can therefore sum
+to less than `n_rows`.
 
-Each group defined by `by` (for example, `c("subgroup", "year")`)
-receives counts and proportions. For suppressed rows, the report
-distinguishes retaining missing estimates from an explicitly
-acknowledged variance-sensitivity analysis. Use
+The size flags in
 [`sm_diagnose()`](https://joonho112.github.io/sitemix/reference/sm_diagnose.md)
-to examine the resulting estimates.
+can overlap. Here, changing `accountability_n` moves rows with observed
+counts between Tiers 2 and 3. It has no effect on the fixed range of 11
+to 29 students used by `sm_smooth_variance(scope = "tier2")`.
+
+**When the denominator is hidden.** A bound on the denominator does not
+tell us how many students contributed. Keep the denominator missing in
+the report. At estimation, `suppression = "drop"` retains missing
+estimates for suppressed rows with observed denominators. First exclude
+rows with hidden denominators, including the entire affected site-year
+when estimating several indicators together (D1).
+
+For a sensitivity analysis with a hidden denominator, verify suppression
+and explicitly mark the row. In
+[`sm_estimate_from_aggregates()`](https://joonho112.github.io/sitemix/reference/sm_estimate_from_aggregates.md),
+set these options together.
+
+- `suppression = "upper_bound"`
+
+- `suppression_sensitivity_acknowledge = TRUE`
+
+- `suppressed_n_strategy = "worst_case_bound"`
+
+- `suppressed_n_bound` equal to a justified positive integer no larger
+  than `min_n`.
+
+With suppressed rows this analysis uses `vst = "arcsine"` and
+`anscombe = FALSE`. The estimate and SE stay missing. A separate
+variance calculation at probability 0.5 is possible only with an
+observed denominator.
 
 ## See also
 
@@ -234,7 +253,9 @@ to examine the resulting estimates.
 - [`sm_pivot_subgroups_to_sites()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_sites.md)
   and
   [`sm_pivot_subgroups_to_indicators()`](https://joonho112.github.io/sitemix/reference/sm_pivot_subgroups_to_indicators.md)
-  for reshaping subgroup data before making the report.
+  for reshaping subgroup data after checking the original table. The
+  second function can drop an entire site and year when a subgroup count
+  is suppressed.
 
 - [`vignette("a5-published-aggregates")`](https://joonho112.github.io/sitemix/articles/a5-published-aggregates.md)
   and
@@ -247,41 +268,29 @@ Other audit:
 ## Examples
 
 ``` r
-# Prepare aggregate counts from the simulated data:
-counts_path <- system.file(
-  "extdata", "prek_sim_counts.rds",
-  package = "sitemix", mustWork = TRUE
+library(sitemix)
+
+# How many of the 50 sites have fewer than 30 students in each year?
+counts <- readRDS(
+  system.file("extdata", "prek_sim_counts.rds", package = "sitemix")
 )
-counts <- readRDS(counts_path)
-
-d0 <- counts[, c("site_id", "year", "n_jt", "c_jt_frpm")]
-d0$indicator <- "frpm"
-d0$c_jt <- d0$c_jt_frpm
-d0$subgroup <- "all"
-d0 <- d0[c("site_id", "year", "subgroup", "indicator", "c_jt", "n_jt")]
-
+published <- subset(
+  counts,
+  select = c(site_id, year, n_jt, c_jt_frpm)
+)
+published$indicator <- "frpm"
 report <- sm_suppression_report(
-  d0,
-  by              = c("subgroup", "year"),
-  numerator_col   = "c_jt",
-  denominator_col = "n_jt",
-  indicator_col   = "indicator",
-  subgroup_col    = "subgroup"
+  published,
+  by = "year",
+  numerator_col = "c_jt_frpm"
 )
-head(report)
-#> # A tibble: 5 × 20
-#>   subgroup  year n_rows n_tier1 n_tier2 n_tier3 n_suppressed_hidden_denominator
-#>   <chr>    <int>  <int>   <int>   <int>   <int>                           <int>
-#> 1 all       2021     50       0      32      18                               0
-#> 2 all       2022     50       0      31      19                               0
-#> 3 all       2023     50       0      33      17                               0
-#> 4 all       2024     50       0      33      17                               0
-#> 5 all       2025     50       0      33      17                               0
-#> # ℹ 13 more variables: n_denominator_missing <int>, pct_suppressed <dbl>,
-#> #   pct_below_accountability <dbl>, median_n_suppressed <dbl>,
-#> #   denominator_observed_on_suppressed <lgl>, suppression_sources <chr>,
-#> #   recommended_action <chr>, sensitivity_role <chr>,
-#> #   sensitivity_numeric_variance_available <lgl>,
-#> #   sensitivity_requires_acknowledgement <lgl>, upper_bound_role <chr>,
-#> #   upper_bound_numeric_variance_available <lgl>, …
+report[c("year", "n_rows", "n_tier1", "n_tier2", "n_tier3")]
+#> # A tibble: 5 × 5
+#>    year n_rows n_tier1 n_tier2 n_tier3
+#>   <int>  <int>   <int>   <int>   <int>
+#> 1  2021     50       0      32      18
+#> 2  2022     50       0      31      19
+#> 3  2023     50       0      33      17
+#> 4  2024     50       0      33      17
+#> 5  2025     50       0      33      17
 ```
